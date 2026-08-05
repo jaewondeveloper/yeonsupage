@@ -294,7 +294,7 @@
 
       <div class="btn-group">
         <a href="https://www.roblox.com/download/client?os=win&renderingPlatform=nextjs" class="btn btn-primary" target="_blank">다운로드</a>
-        <a href="roblox://experiences/start?placeId=112407273958839" class="btn btn-secondary">게임 참가</a>
+        <a href="roblox://experiences/start?placeId=93127659526017" class="btn btn-secondary">게임 참가</a>
       </div>
 
       <div class="store-icons">
@@ -327,7 +327,7 @@
     const loadingArea = document.getElementById('loadingArea');
     const fallbackArea = document.getElementById('fallbackArea');
     
-    const robloxUri = "roblox://experiences/start?placeId=112407273958839";
+    const robloxUri = "roblox://experiences/start?placeId=93127659526017";
 
     let animationFrameId;
     let phase = 0;
@@ -355,32 +355,15 @@
 
     renderWave();
 
-    // 페이지 진입 후 1초 뒤 바로 딥링크 호출
+    // 1초 뒤 바로 딥링크 요청 & 이탈 여부 상관없이 조건 없이 폴백 전환
     setTimeout(() => {
-      let appOpened = false;
-
-      const markAppOpened = () => {
-        appOpened = true;
-      };
-
-      window.addEventListener('pagehide', markAppOpened);
-      window.addEventListener('blur', markAppOpened);
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) markAppOpened();
-      });
-
-      // 딥링크 호출
+      // 딥링크 요청
       window.location.href = robloxUri;
 
-      // 딥링크 시도 후 1.2초 뒤 이탈 감지 없으면 바로 폴백 화면 출력
+      // 화면 이탈 검사 없이 0.5초 뒤 무조건 폴백 UI로 전환
       setTimeout(() => {
-        window.removeEventListener('pagehide', markAppOpened);
-        window.removeEventListener('blur', markAppOpened);
-
-        if (!appOpened) {
-          showFallbackUI();
-        }
-      }, 1200);
+        showFallbackUI();
+      }, 500);
 
     }, 1000);
 
