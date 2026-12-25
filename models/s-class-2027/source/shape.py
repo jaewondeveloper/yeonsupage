@@ -69,7 +69,7 @@ def archd(x, z, r=None):
     return out
 
 # --- residual shape parameters, solved against the photo silhouettes (fit_shape.py) ---
-T = dict(ta=0.156, tb=0.1106, tp=2.4583, tz=0.0412, hs=0.357, gb=-0.032, kr=0.0281, wt=-0.007, er=-0.0184, na=0.1953, nb=-0.0003, np=2.4323, nz=-0.0064, g1=0.4017, g2=0.3831, re=0.04, cw=0.0032, rc=.075, fc=.26, bc=.24)
+T = dict(ta=0.156, tb=0.1106, tp=2.4583, tz=0.0412, hs=0.357, gb=-0.032, kr=0.0281, wt=-0.007, er=-0.0184, na=0.1953, nb=-0.0003, np=2.4323, nz=-0.0064, g1=0.4017, g2=0.3831, re=0.04, cw=0.0032, rc=.075, fc=.26, bc=.24, fk=.15, tk=.16)
 def side(x, z):
     u = z-CL(x)
     rear = sstep(x, 2.7, 3.2)
@@ -103,8 +103,8 @@ def field(x, y, z):
     nose = X0+(T['na']+T['nb']*zh)*(ay/.8)**T['np']+NOSEZ(z)+T['nz']*zh-x
     zt = np.clip((z-.60)/.4, 0, 1.3)
     tail = x-(X1-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp']-TAILZ(z)-T['tz']*zt-dish(ay, z))
-    b = smax(b, nose, .15-.09*sstep(z, .66, .80))
-    b = smax(b, tail, .16-.138*sstep(z, .915, .985))
+    b = smax(b, nose, T['fk']-(T['fk']-.06)*sstep(z, .66, .80))
+    b = smax(b, smax(ay-side(x, z), tail, T['tk']), .024)      # crisp boot-lid lip, generously rounded body corner
     b = smax(b, BOT(x)-z, .05-.036*sstep(x, 3.6, 4.0))
     rr = sstep(x, 2.9, 3.7); zb = E(x)+T['er']*rr
     v = z-zb

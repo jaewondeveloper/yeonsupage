@@ -1,13 +1,11 @@
 """Solve the residual shape parameters so that the model outline is tangent to the outlines traced in the photographs."""
-import numpy as np, shape
+import numpy as np, shape, cams
 from cams import *; from scipy.optimize import least_squares
 Q = load()
 PT = dict(side=[(1326,500),(1334,515),(1341,531),(1352,558),(1361,578),(1371,600),(1372,625),(1369,640),(200,569),(187,577),(181,588),(177,605),(176,620),(177,640),(262,541),(300,532),(340,524),(380,520),(480,508),(1180,467),(1140,451),(1100,434),(1240,484),(1300,494),(700,417),(620,455),(560,489),(870,400.5),(1000,407)],
  rear=[(1122,460),(1140,480),(1160,507),(1175,535),(1182,560),(1190,590),(1197,640),(1200,670),(1197,720),(1192,760),(981.5,270.5),(1040,338),(1094,423),(772,253)],
  front=[(923,295),(953,330),(984,373),(1012,425),(1075,500),(1095,520),(1107,555),(1113,580),(1115,740),(750,282)])
-def rays(v, px):
-    q = Q[v]; M = R3(*q[3:6])@BASE[v]; d = np.column_stack([(np.array(px)-[750, 500])/(1000*q[6]), np.ones(len(px))])@M
-    return q[:3], d/np.linalg.norm(d, axis=1)[:, None]
+def rays(v, px): return cams.rays(v, Q[v], np.atleast_2d(np.asarray(px, float)))
 def hit(v, px, depth=0.):
     """first intersection of photo pixels with the body surface (or a layer `depth` below it)"""
     o, d = rays(v, np.atleast_2d(np.asarray(px, float))); t = np.linspace(.8 if v in ('hl', 'tl') else 3, 13, 1100); p = o+d[:, None]*t[None, :, None]; f = shape.field(*np.moveaxis(p, -1, 0))+depth; i = (f < 0).argmax(1)
