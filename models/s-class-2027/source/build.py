@@ -8,7 +8,7 @@ res = float(sys.argv[1]) if len(sys.argv) > 1 else .012; out = sys.argv[2] if le
 bpy.ops.wm.read_factory_settings(use_empty=True)
 #          base colour          metal rough  extras
 MATS = dict(
- paint=((.40,.405,.42),.85,.30,dict(coat=1,coat_rough=.02)), chrome=((.86,.87,.88),1,.07,{}), gloss_black=((.006,.006,.007),0,.10,dict(coat=1)),
+ paint=((.56,.555,.585),.78,.34,dict(coat=1,coat_rough=.02)), chrome=((.86,.87,.88),1,.07,{}), gloss_black=((.006,.006,.007),0,.10,dict(coat=1)),
  black_plastic=((.012,.012,.013),0,.6,{}), grille_black=((.010,.010,.011),0,.35,{}), glass=((.42,.46,.47),0,.0,dict(trans=1)), roof_glass=((.004,.004,.005),0,.03,dict(coat=1)),
  lamp_glass=((1,1,1),0,0,dict(trans=1)), lamp_dark=((.15,.155,.17),.5,.36,{}), lens=((.55,.62,.72),.3,.04,dict(coat=1)), tail_glass=((.62,.02,.03),0,.02,dict(trans=1)), tail_dark=((.10,.005,.006),.4,.3,{}),
  light_white=((1,1,1),0,.4,dict(emit=((.86,.93,1),6))), light_red=((1,.03,.04),0,.4,dict(emit=((1,.030,.045),2.4))), light_amber=((.9,.35,.05),0,.3,dict(emit=((1,.3,.03),.3))),
@@ -16,7 +16,7 @@ MATS = dict(
  leather=((.36,.255,.175),0,.52,{}), leather_dark=((.030,.024,.021),0,.45,{}), interior_dark=((.028,.023,.021),0,.55,{}), headliner=((.42,.36,.30),0,.9,{}), wood=((.075,.032,.016),0,.18,dict(coat=1)),
  carpet=((.022,.021,.022),0,.95,{}), insulation=((.03,.03,.032),0,.95,{}), frame=((.23,.25,.27),.55,.42,{}), alu=((.60,.61,.63),1,.36,{}), cast=((.33,.33,.34),.9,.55,{}), iron=((.12,.115,.11),.8,.6,{}), hose=((.016,.016,.017),0,.5,{}), engine_cover=((.022,.023,.025),.2,.38,dict(coat=.4)), exhaust=((.47,.44,.41),1,.33,{}), fluid=((.62,.66,.62),0,.35,{}), copper=((.62,.30,.14),1,.35,{}), cap_yellow=((.75,.50,.02),0,.4,{}), cap_blue=((.03,.16,.5),0,.4,{}), light_ambient=((.2,.6,1),0,.4,dict(emit=((.10,.45,1),4))),
  screen=((.01,.012,.02),0,.08,dict(emit=((.05,.16,.38),.8))), plate=((.010,.011,.013),0,.35,{}), plate_text=((.80,.81,.82),0,.45,{}), tail_chrome=((.55,.12,.12),1,.18,{}), light_red_soft=((.8,.02,.03),0,.4,dict(emit=((1,.02,.03),1.1))), tail_prism=((.42,.012,.02),.2,.12,dict(coat=1)), tail_reflector=((.30,.006,.012),.1,.22,dict(coat=1)), lamp_grey=((.26,.27,.29),.45,.36,{}), lamp_silver=((.66,.68,.72),.85,.28,{}), light_white_soft=((1,1,1),0,.4,dict(emit=((.80,.88,1),2.4))),
- trim_dark=((.010,.010,.011),0,.16,dict(coat=1)), chrome_dark=((.42,.40,.385),1,.14,{}), chrome_grille=((.74,.73,.72),1,.20,{}), glass_dark=((.10,.105,.115),0,0,dict(trans=1)), light_blue=((.05,.35,1),0,.4,dict(emit=((.01,.30,1),6))), tail_glass_solid=((.20,.004,.008),0,.08,dict(coat=1)))
+ trim_dark=((.010,.010,.011),0,.16,dict(coat=1)), chrome_dark=((.42,.40,.385),1,.14,{}), chrome_grille=((.50,.485,.47),1,.20,{}), glass_dark=((.10,.105,.115),0,0,dict(trans=1)), light_blue=((.05,.35,1),0,.4,dict(emit=((.01,.30,1),6))), tail_glass_solid=((.20,.004,.008),0,.08,dict(coat=1)))
 mat = {}
 for k, (c, m, r, e) in MATS.items():
     t = bpy.data.materials.new(k); t.use_nodes = True; b = t.node_tree.nodes['Principled BSDF']; I = b.inputs; t.diffuse_color = (*c, 1)
@@ -49,7 +49,7 @@ def put(n, m, mt):
 for n, (m, mt) in parts.build(res).items(): put(n, m, mt)
 GRP = {'Wheels': asm('Wheels')}
 WM = {k: mesh('wheel_'+k, *v) for k, v in parts.WHEEL.items()}
-for n, x, s, tk in (('FL', 0, -1, .830), ('FR', 0, 1, .830), ('RL', WB, -1, .838), ('RR', WB, 1, .838)):
+for n, x, s, tk in (('FL', 0, -1, .820), ('FR', 0, 1, .820), ('RL', WB, -1, .826), ('RR', WB, 1, .826)):
     h = empty('wheel_'+n, GRP['Wheels'], (x, s*tk-s*.005, ZW)); sp = empty('wheel_'+n+'_spin', h)
     if s < 0: h.rotation_euler = (0, 0, math.pi)
     for k, me in WM.items():

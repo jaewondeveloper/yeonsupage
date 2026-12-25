@@ -44,7 +44,7 @@ def frame():
     mid('Frame/front_bumper_beam', beam(np.stack([np.maximum(add_x+.085, -.80), y, 0*y+.50], 1), .045, .10), 'alu')
     add('Frame/upper_apron', beam(smooth([(-.62,.60,.62),(-.35,.65,.745),(.10,.69,.825),(.60,.74,.875)], 24), .05, .06), f, True)
     add('Frame/strut_tower', merge([turned([.02,.60,.60], [.02,.60,.90], [(.115,0),(.105,.18),(.098,.245),(.085,.262),(.030,.266),(.028,.255)], 40)]+[hexbolt([.02+.060*np.cos(a),.60+.060*np.sin(a),.865], [0,0,1]) for a in np.arange(3)*2.094+.5]), 'alu', True)
-    mid('Frame/radiator_support', merge([beam([(-.60,-.62,.745),(-.62,-.3,.765),(-.62,.3,.765),(-.60,.62,.745)], .045, .035), beam([(-.60,-.50,.225),(-.60,0,.225),(-.60,.50,.225)], .05, .04)]+[beam([(-.60,s*.42,.24),(-.61,s*.42,.50),(-.61,s*.42,.76)], .035, .03, up=(1,0,0)) for s in (-1,1)]), f)
+    mid('Frame/radiator_support', merge([beam([(-.56,-.56,.715),(-.61,-.3,.745),(-.61,.3,.745),(-.56,.56,.715)], .045, .035), beam([(-.60,-.50,.225),(-.60,0,.225),(-.60,.50,.225)], .05, .04)]+[beam([(-.60,s*.42,.24),(-.61,s*.42,.50),(-.61,s*.42,.76)], .035, .03, up=(1,0,0)) for s in (-1,1)]), f)
     x = np.linspace(.60, 2.70, 30); add('Frame/rocker_beam', merge([beam(np.stack([x, side_y(x, 0*x+.27)-.085, 0*x+.262], 1), .095, .11)]), f, True)
     # pillars follow the real outer surface
     ap = smooth([(.70,.31),(.70,.60),(.72,.92),(.80,1.035),(1.02,1.190),(1.30,1.350),(1.50,1.425)], 34); add('Frame/a_pillar', beam(inset(*ap.T, .056), np.linspace(.070,.042,34), np.linspace(.10,.042,34), up=(0, 1, 0)), f, True)
@@ -71,7 +71,7 @@ def frame():
     mid('Frame/front_subframe', merge([beam(smooth([(-.26,-.44,.27),(-.24,-.2,.235),(-.24,.2,.235),(-.26,.44,.27)], 16), .08, .05), beam(smooth([(.30,-.44,.27),(.28,-.2,.235),(.28,.2,.235),(.30,.44,.27)], 16), .08, .05)]+[beam([(-.34,s*.42,.28),(0,s*.40,.255),(.38,s*.42,.28)], .06, .055) for s in (-1,1)]), 'alu')
     mid('Frame/rear_subframe', merge([beam([(2.98,-.42,.35),(2.98,0,.33),(2.98,.42,.35)], .07, .055), beam([(3.46,-.42,.35),(3.46,0,.33),(3.46,.42,.35)], .07, .055)]+[beam([(2.92,s*.38,.36),(3.2,s*.35,.33),(3.54,s*.38,.36)], .06, .055) for s in (-1,1)]), 'alu')
     # painted engine-bay side aprons
-    X = np.linspace(-.60, .64, 20); yy = np.linspace(0, 1, 8); V = np.stack([np.repeat(X[:, None], 8, 1), .520+.13*np.repeat(yy[None], 20, 0)**3+.03*np.repeat((X[:, None]+.6)/1.24, 8, 1), np.repeat(yy[None], 20, 0)*(.36+.19*np.repeat((X[:, None]+.6)/1.24, 8, 1))+.40], 2); m = grid(V); m = m if m.n[:, 1].mean() < 0 else m.flip(); add('Frame/inner_apron', merge([m, m.moved(-.003).flip()]), 'paint', True)
+    X = np.linspace(-.52, .64, 20); yy = np.linspace(0, 1, 8); V = np.stack([np.repeat(X[:, None], 8, 1), .520+.13*np.repeat(yy[None], 20, 0)**3+.03*np.repeat((X[:, None]+.6)/1.24, 8, 1), np.repeat(yy[None], 20, 0)*(.36+.19*np.repeat((X[:, None]+.6)/1.24, 8, 1))+.40], 2); m = grid(V); m = m if m.n[:, 1].mean() < 0 else m.flip(); add('Frame/inner_apron', merge([m, m.moved(-.003).flip()]), 'paint', True)
 
 def engine():
     cz = .36

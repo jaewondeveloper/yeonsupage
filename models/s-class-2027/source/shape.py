@@ -58,7 +58,10 @@ E = Tuned(E, [-.8,-.4,0,.4,.8,1.6,2.6,3.0,3.4,3.8,4.2]); GB = Tuned(GB, [.6,1.0,
 NOSEZ = Tuned(NOSEZ, [.30,.42,.52,.62,.70,.77,.84]); TAILZ = Tuned(TAILZ, [.30,.40,.50,.60,.68,.76,.84,.92,.99,1.05])
 _sec = Tuned(_sec, [-.62,-.45,-.30,-.20,-.12,-.05,0,.05,.10]); CURVES = dict(ROOF=ROOF, H=H, E=E, GB=GB, W=W, NOSEZ=NOSEZ, TAILZ=TAILZ, SEC=_sec)
 
-ARCHES = [[0.0189, 0.3712, 0.4037, 1.0294], [3.2121, 0.3973, 0.4121, 1.1372]]   # centre x, centre z, radius, vertical scale (traced)
+ARCHES = [[0.0073, 0.3589, 0.4069, 1.0158], [3.2158, 0.377, 0.433, 1.1265]]   # centre x, centre z, radius, vertical scale (traced)
+# centre-line sections of nose and tail, drawn by eye through the surveyed points (height, x)
+NOSEX = curve([(.17,-.760),(.21,-.806),(.26,-.832),(.32,-.844),(.42,-.845),(.52,-.840),(.62,-.827),(.70,-.806),(.76,-.782),(.80,-.752),(.90,-.66)], .016)
+TAILX = curve([(.20,4.24),(.24,4.330),(.29,4.372),(.36,4.390),(.45,4.393),(.54,4.399),(.61,4.414),(.650,4.425),(.685,4.410),(.73,4.372),(.79,4.340),(.86,4.320),(.92,4.314),(.97,4.303),(1.02,4.284),(1.06,4.262),(1.2,4.20)], .010)
 def archd(x, z, r=None):
     """distance-like fn to the wheel-arch openings (ellipse + straight-down skirt)"""
     out = None
@@ -79,7 +82,7 @@ def side(x, z):
     y = W(x)+T['wt']*sstep(x, 3.5, 4.2)-g-T['hs']*rear*.5*(q+np.sqrt(q*q+.004))
     # straight character line low on the doors: the skin flares out to it, then tucks under
     m_ = sstep(x, .35, .85)*(1-sstep(x, 2.45, 2.80)); zc_ = .392+.040*(x-.54); a_ = z-zc_; hyp = np.sqrt(a_*a_+.00006); y += m_*(.016*np.clip(1-np.abs(a_)/.26, 0, 1)**2-.030*np.maximum(.5*(hyp-a_), 0))
-    t_ = (.565+.115*np.clip((x-3.67)/.66, 0, 1))-z; y -= .085*sstep(x, 3.45, 3.95)*.5*(t_+np.sqrt(t_*t_+.0002))     # bumper crease running into the tail
+    t_ = (.565+.115*np.clip((x-3.67)/.66, 0, 1))-z; y -= .060*sstep(x, 3.45, 3.95)*.5*(t_+np.sqrt(t_*t_+.0002))     # bumper crease running into the tail
     d = archd(x, z)
     y += .005*sstep(-d, -.115, -.050)                   # wide flat wheel-arch lip
     return y
@@ -100,18 +103,18 @@ def field(x, y, z):
     ay = np.abs(y)
     b = smax(ay-side(x, z), z-top(x, y), .085)
     zh = np.clip((z-.55)/.3, 0, 1.4)
-    nose = X0+(T['na']+T['nb']*zh)*(ay/.8)**T['np']+NOSEZ(z)+T['nz']*zh-x
+    nose = NOSEX(z)+(T['na']+T['nb']*zh)*(ay/.8)**T['np']-x
     zt = np.clip((z-.60)/.4, 0, 1.3)
-    tail = x-(X1-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp']-TAILZ(z)-T['tz']*zt-dish(ay, z))
+    tail = x-(TAILX(z)-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp']-dish(ay, z))
     b = smax(b, nose, T['fk']-(T['fk']-.06)*sstep(z, .66, .80))
     b = smax(b, smax(ay-side(x, z), tail, T['tk']), .024)      # crisp boot-lid lip, generously rounded body corner
     b = smax(b, BOT(x)-z, .05-.036*sstep(x, 3.6, 4.0))
     rr = sstep(x, 2.9, 3.7); zb = E(x)+T['er']*rr
     v = z-zb
-    vp = .5*(v+np.sqrt(v*v+.0009))                      # the glass side turns vertical below the belt
-    gs = GB(x)+T['gb']*rr+T['cw']-T['g1']*vp-T['g2']*vp*vp
+    vp = .5*(v+np.sqrt(v*v+.0009))                      # below the belt the glass-house side folds inwards, clear of the skin
+    gs = GB(x)+T['gb']*rr+T['cw']-T['g1']*vp-T['g2']*vp*vp-.75*(vp-v)
     xs = x-T['fc']*ay**2*(1-sstep(x, 1.2, 2.1))+T['bc']*ay**2*sstep(x, 2.2, 3.1)
-    gt = ROOF(xs)-T['rc']*(ay/.65)**T.get('rp', 2.)*sstep(x, 1.0, 1.8)*(1-sstep(x, 2.6, 3.3))
+    gt = ROOF(xs)-T['rc']*(ay/.65)**T.get('rp', 2.)*sstep(x, 1.0, 1.8)*(1-sstep(x, 2.6, 3.3))-5*np.maximum(.56-x, 0)**2
     slope = 1/np.sqrt(1+((ROOF(xs+.01)-ROOF(xs-.01))/.02)**2)
     g = smax((ay-gs)*.88, (z-gt)*slope, T['re'])
     g = np.maximum(np.maximum(g, zb-.32-z), np.maximum(.30-x, x-4.1))
@@ -274,7 +277,7 @@ def fair_all():
     ROOF.fair([(.60, 3.92, [1.15, 1.75, 2.6, 3.3], 4)])
     H.fair([(-.90, .72, [-.55, .0], 4), (3.55, 4.34, [3.95], 3)])
     E.fair([(-.85, 4.35, [.1, 1.4, 2.8, 3.6], 4)]); GB.fair([(.60, 3.85, [1.3, 2.8], 4)])
-    W.fair([(-.75, .75, [.05], 4), (1.10, 2.35, [], 1), (2.70, 4.30, [3.35], 4)])
+    W.fair([(-.75, 4.30, [-.1, .6, 1.3, 2.2, 2.8, 3.4], 4)])
     NOSEZ.fair([(.24, .88, [.45, .66], 3)]); TAILZ.fair([(.24, .60, [], 3), (.66, 1.08, [], 3)])
 def load_fit():
     import json, os
