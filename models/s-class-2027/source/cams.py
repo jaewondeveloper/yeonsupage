@@ -10,4 +10,7 @@ def R3(a, b, c):
 def project(view, q, P):
     M = R3(*q[3:6])@BASE[view]; p = (np.asarray(P, float)-q[:3])@M.T
     return np.stack([750+q[6]*1000*p[..., 0]/p[..., 2], 500+q[6]*1000*p[..., 1]/p[..., 2]], -1)
-def load(): return {k: np.array(v) for k, v in json.load(open(F)).items()}
+def load():
+    j = json.load(open(F)); B = j.pop('_base', {})
+    for k, b in B.items(): BASE[k] = np.array(b)
+    return {k: np.array(v) for k, v in j.items()}

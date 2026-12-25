@@ -84,15 +84,12 @@ def nrm(p):
     g = grad(np.atleast_2d(p)); return g/np.linalg.norm(g, axis=1)[:, None]
 def corner(s, z, rear=False):
     """surface point at wrap coordinate s (0 = centreline) and height z"""
-    s, z = np.broadcast_arrays(np.atleast_1d(np.asarray(s, float)), np.asarray(z, float)); th = np.linspace(-1.2, 1.75, 90); out = []
-    cx = 3.9 if rear else -.40; sg = 1 if rear else -1
-    for si, zi in zip(s, z):
-        dx, dy = sg*np.cos(th), np.sin(th); lo, hi = np.zeros(90), np.full(90, 1.6)
-        for _ in range(34):
-            m = (lo+hi)/2; ins = field(cx+dx*m, .45+dy*m, np.full(90, zi)) < 0; lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
-        x, y = cx+dx*lo, .45+dy*lo; t = y+.9*((X1-x) if rear else (x-X0)); k = np.argsort(t)
-        out.append([np.interp(si, t[k], x[k]), np.interp(si, t[k], y[k]), zi])
-    return np.array(out)
+    s, z = np.broadcast_arrays(np.atleast_1d(np.asarray(s, float)), np.asarray(z, float)); cx, sg = (3.25, 1) if rear else (.35, -1); th = np.linspace(0, 1.45, 260); dx, dy = sg*np.cos(th), np.sin(th); out = np.empty((len(s), 3))
+    lo, hi = np.zeros((len(s), 260)), np.full((len(s), 260), 1.7); Zg = np.repeat(z[:, None], 260, 1)
+    for _ in range(26): m = (lo+hi)/2; ins = field(cx+dx*m, dy*m, Zg) < 0; lo, hi = np.where(ins, m, lo), np.where(ins, hi, m)
+    x, y = cx+dx*lo, dy*lo; t = y+.9*((X1-x) if rear else (x-X0)); t = np.maximum.accumulate(t+1e-9*np.arange(260), 1)
+    for i in range(len(s)): out[i] = np.interp(s[i], t[i], x[i]), np.interp(s[i], t[i], y[i]), z[i]
+    return out
 def resample(P_, n):
     P_ = np.asarray(P_, float); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))]; t = np.linspace(0, d[-1], n)
     return np.stack([np.interp(t, d, P_[:, i]) for i in range(P_.shape[1])], 1)
@@ -111,7 +108,7 @@ HL = chaikin([(.625,.690),(.645,.742),(.90,.786),(1.16,.806),(1.35,.800),(1.36,.
 TL = chaikin([(.36,.958),(.41,.905),(.72,.866),(1.0,.846),(1.24,.846),(1.42,.905),(1.44,.962),(1.30,.985),(1.0,.988),(.6,.976)], 3, .2)
 
 def build(res=.012):
-    import cams, fit_shape as FS
+    import cams, fit_shape as FS, curves as CV; bz = CV.bez; pts = lambda *c: [tuple(q) for k in c for q in (bz(k) if isinstance(k, list) and isinstance(k[0], tuple) else k)]
     Q = cams.load(); M = body_mesh(res); M0 = M; g = .0024; _, M, _ = M.cut(lambda x, y, z: archd(x, z)); backs = []
     SG = dict(front=-1, side=-1, rear=1)
     def uv(v, x, y, z):
@@ -120,7 +117,7 @@ def build(res=.012):
     MASK = dict(front=lambda x, y, z: np.where(x > .15, 9., 0), rear=lambda x, y, z: np.where(x < 3.5, 9., 0), side=lambda x, y, z: np.where(y < .30, 9., 0))
     def reg(v, poly, n=2, k=.2, mask=True):
         """region bounded by an outline traced in photograph `v` (pixels), as a metric distance function"""
-        P_ = chaikin(poly, n, k) if n else np.array(poly, float)
+        P_ = fair(poly) if n else np.array(poly, float)
         def f(x, y, z): a, b, s = uv(v, x, y, z); return sdpoly(a, b, P_)*s+(MASK[v](x, y, z) if mask else 0)
         return f
     def half(v, a, b):
@@ -130,8 +127,8 @@ def build(res=.012):
         return f
     def trace(v, pts, n=40, it=2, off=0.):
         """3-D path on the body under a traced photo line"""
-        q = resample(chaikin(pts, it, closed=False) if it else pts, n); p = FS.hit(v, q); p = p[np.isfinite(p).all(1)]; p[:, 1] = np.abs(p[:, 1]); return p+nrm(p)*off
-    def loop(v, pts, n=90, it=3, off=0.): q = chaikin(pts, it, .22); q = resample(np.vstack([q, q[:1]]), n+1)[:-1]; p = FS.hit(v, q); p[:, 1] = np.abs(p[:, 1]); return p+nrm(p)*off
+        q = resample(fair(pts, False) if it else pts, n); p = FS.hit(v, q); p = p[np.isfinite(p).all(1)]; p[:, 1] = np.abs(p[:, 1]); return p+nrm(p)*off
+    def loop(v, pts, n=90, it=3, off=0.): q = fair(pts); q = resample(np.vstack([q, q[:1]]), n+1)[:-1]; p = FS.hit(v, q); p[:, 1] = np.abs(p[:, 1]); return p+nrm(p)*off
     def cut(fn, gap=g, back=True):
         nonlocal M
         a, M, w = M.cut(fn, gap)
@@ -139,16 +136,17 @@ def build(res=.012):
         return a
     C = lambda *p: [(a*.62+160, b*.62+380) for a, b in p]           # coordinates read in the 2000 px side crop
     # ------------------------------------------------------------------ side glass
-    DLO = C((597,243),(640,206),(700,166),(762,127),(832,95),(905,78),(1000,68),(1080,65),(1200,68),(1290,79),(1375,101),(1440,132),(1490,167),(1520,192),(1537,214),(1500,215),(1300,217),(1040,219),(850,227),(740,233))
-    dlo = lambda *p: reg('side', DLO, 1, .15)(*p)+np.where(p[2] < .9, 9, 0)
-    glass = cut(dlo, 0); inner, trim, _ = glass.cut(lambda *p: dlo(*p)+.013)
-    split = half('side', C((1016,430))[0], C((1064,66))[0])           # B-pillar shut line, upper part
-    cf, cr, _ = trim.cut(lambda *p: -split(*p), .0015)
-    add('DoorFront/window_trim', cf.panel(.010, .0025, .003), 'trim_dark', True); add('DoorRear/window_trim', cr.panel(.010, .0025, .003), 'trim_dark', True)
-    b1, b2 = half('side', C((998,218))[0], C((1036,72))[0]), half('side', C((1076,216))[0], C((1084,70))[0])
-    fg, rest, _ = inner.cut(lambda *p: -b1(*p)); pil, rg, _ = rest.cut(lambda *p: -b2(*p)); bf, br, _ = pil.cut(lambda *p: -split(*p), .002)
+    dlo = lambda *q: reg('side', bz(CV.WINDOW_OUTER)[:-1], 0)(*q)+np.where(q[2] < .9, 9, 0); din = lambda *q: reg('side', bz(CV.WINDOW_INNER)[:-1], 0)(*q)+np.where(q[2] < .9, 9, 0)
+    glass = cut(dlo, .0014); inner, trim, _ = glass.cut(din)
+    BL_ = bz(CV.B_LINE); dl_ = reg('side', [*map(tuple, BL_), (300,712), (300,392)], 0, .2, False); split = lambda *q: dl_(*q)            # B-pillar shut line
+    cf, cr, _ = trim.cut(split, .0015)
+    add('DoorFront/window_trim', cf.panel(.010, .0025, .002), 'trim_dark', True); add('DoorRear/window_trim', cr.panel(.010, .0025, .002), 'trim_dark', True)
+    add('DoorFront/window_frame', cf.moved(-.014).panel(.024, .003), 'black_plastic', True); add('DoorRear/window_frame', cr.moved(-.014).panel(.024, .003), 'black_plastic', True)
+    b1, b2 = half('side', *CV.B_FRONT), half('side', *CV.B_REAR)
+    ms = half('side', C((712,236))[0], C((668,170))[0]); sgn = 1 if ms(np.array([.80]), np.array([.85]), np.array([1.0]))[0] < 0 else -1; sail, inner, _ = inner.cut(lambda *q: sgn*ms(*q)); add('DoorFront/mirror_sail', sail.panel(.006, .001), 'gloss_black', True)
+    fg, rest, _ = inner.cut(lambda *q: -b1(*q)); pil, rg, _ = rest.cut(lambda *q: -b2(*q)); bf, br, _ = pil.cut(split, .002)
     add('DoorFront/pillar_cover', bf.panel(.008, .002, .001), 'gloss_black', True); add('DoorRear/pillar_cover', br.panel(.008, .002, .001), 'gloss_black', True)
-    d1, d2_ = half('side', C((1356,212))[0], C((1358,98))[0]), half('side', C((1371,212))[0], C((1369,100))[0])
+    d1, d2_ = half('side', *CV.DIV_FRONT), half('side', *CV.DIV_REAR)
     rg, rest, _ = rg.cut(lambda *p: -d1(*p)); dv, qg, _ = rest.cut(lambda *p: -d2_(*p))
     add('DoorRear/quarter_divider', dv.panel(.008, .002, .001), 'gloss_black', True)
     for n, m in (('DoorFront/glass', fg), ('DoorRear/glass', rg), ('DoorRear/quarter_glass', qg)): add(n, m.moved(-.003), 'glass', True)
@@ -166,56 +164,32 @@ def build(res=.012):
     # ------------------------------------------------------------------ headlamps: front photo (inner part) + side photo (wrap)
     SZ = lambda p, rear=False: np.stack([np.abs(p[:, 1])+.9*((X1-p[:, 0]) if rear else (p[:, 0]-X0)), p[:, 2]], 1)
     fz = lambda *q: SZ(trace('front', q, len(q), 0)); sz = lambda *q: SZ(trace('side', q, len(q), 0)); rz = lambda *q: SZ(trace('rear', q, len(q), 0), True); szr = lambda *q: SZ(trace('side', q, len(q), 0), True)
-    HP = np.vstack([fz((993,627),(976,601),(971,583),(973,568),(1000,557),(1040,542),(1068,531)), sz((245,574.5),(257,577),(271,581.5),(262,588),(247,600),(234,606.5),(214,611.5)), fz((1040,615.5),(1010,623.5))])
-    cen = HP.mean(0); print('headlamp outline s,z', HP.round(3).tolist())
-    HL = chaikin(HP, 2, .16); hl = lambda x, y, z: sdpoly(SF(x, y), z, HL)+np.where(x > .3, 9, 0)
+    # head-lamp outline: three single arcs, each through front- and side-photo points together
+    f3 = lambda q, tol: segfit(q*1000, 60, tol, 4)/1000
+    tp_ = f3(np.vstack([fz((975.6,565.6),(1000,556.4),(1040,541.4),(1075.6,528.2)), sz((245,574.5),(258,577.5),(271,581.5))]), 9); bt_ = f3(np.vstack([sz((271,581.5),(262,588),(247,600),(234,606.5),(214,611.5)), fz((1053,607.8),(1031,615),(1004,624.2),(992.8,628.3))]), 9); in_ = f3(fz((992.8,628.3),(980,611),(973.3,595.6),(970.6,580),(975.6,565.6)), 9)
+    HL = np.vstack([tp_[:-1], bt_[:-1], in_[:-1]]); hl = lambda x, y, z: sdpoly(SF(x, y), z, HL)+np.where(x > .3, 9, 0)
     lamp = cut(hl); add('Headlight/cover', lamp.panel(.006, .0025), 'lamp_glass', True)
-    bz, ins, _ = lamp.cut(lambda *p: -(hl(*p)+.006)); add('Headlight/bezel', bz.moved(-.007), 'gloss_black', True)
+    bzl, ins, _ = lamp.cut(lambda *p: -(hl(*p)+.006)); add('Headlight/bezel', bzl.moved(-.007), 'gloss_black', True)
     add('Headlight/bucket', merge([lamp.moved(-.070), wall(lamp.moved(-.005), .066)]), 'lamp_dark', True)
-    lit, chr_, lens, blue = [], [], [], []
-    def armstar(v, tips, c, w0, w1, depth, lift):
-        """three-armed light body whose arm tips/centre are the photographed ones"""
-        c3 = FS.hit(v, [c])[0]; c3[1] = abs(c3[1]); n = nrm(c3)[0]; f = np.array([-1., .25, 0]) if v == 'front' else np.array([1., .35, 0]); n = n+f*.8; n /= np.linalg.norm(n); o_, d_ = FS.rays(v, [c]+list(tips)); o_ = o_*[1, SG[v], 1]; d_ = d_*[1, SG[v], 1]
-        base = c3-nrm(c3)[0]*depth; pts = [o_+d*(np.dot(base-o_, n)/np.dot(d, n)) for d in d_]; C0 = pts[0]; T3 = pts[1:]; V, F = [], []; ang = []
-        up = n; V.append(C0+n*lift)
-        dirs = [t-C0 for t in T3]; k = 3
-        for i_ in range(3):
-            d = dirs[i_]; L = np.linalg.norm(d); e = d/L; s_ = np.cross(n, e); nx = dirs[(i_+1) % 3]; b_ = e+nx/np.linalg.norm(nx); b_ /= np.linalg.norm(b_)
-            V += [T3[i_]-s_*w1, T3[i_]+s_*w1, C0+b_*w0]
-        ring = V[1:]; m_ = len(ring); bot = [q-n*.012 for q in ring]; A_ = [V[0]]+ring+bot; Fs = []
-        for a_ in range(m_): b_ = (a_+1) % m_; Fs += [[0, 1+a_, 1+b_], [1+a_, 1+m_+a_, 1+m_+b_], [1+a_, 1+m_+b_, 1+b_]]
-        m = flat(A_, Fs); m = m if (m.n[0]*n).sum() > 0 else flat(A_, [f_[::-1] for f_ in Fs]); return m, C0, n, np.array(ring)
-    for c, tips in (((1030,590), [(1028,565), (1013,604), (1047,598)]), ((1080,575), [(1077.5,545), (1062,587), (1097,580)])):
-        m, c3, n, ring = armstar('front', tips, c, .0085, .0062, .030, .006); lit.append(m)
-        bl = []                                                         # blue accent bracket around each star's outer side
-        u = np.cross([0, 0, 1], n); u /= np.linalg.norm(u); w_ = np.cross(n, u)
-        for a_ in np.radians([75, 40, 5, -30, -55]): bl.append(c3-n*.012+(-u*np.cos(a_)*np.sign(u[1])*-1*.040+w_*np.sin(a_)*.040))
-        blue.append(tube(chaikin(bl, 1, closed=False), .0022, 8, up=n))
-        t = np.linspace(0, np.pi/2, 9); l = lathe(np.stack([.017*np.sin(t)+1e-5, .012*np.cos(t)], 1), 32); l = Mesh(l.v[:, [0, 2, 1]], l.n[:, [0, 2, 1]], l.f[:, ::-1])
-        if l.n[:, 2].mean() < 0: l.n = -l.n; l.f = l.f[:, ::-1]
-        lens.append(place(l, c3-n*.022-u*np.sign(u[1])*.034+w_*.012, n))
-    bar = trace('front', [(976,573),(1010,563),(1050,550.5),(1087,538)], 40, 0); bar -= nrm(bar)*.014; lit.append(tube(bar, .0052, 10, squash=(1.0, 1.15)))
-    top_ = trace('front', [(976,567),(1010,556),(1050,542),(1080,533)], 60, 0); top_ -= nrm(top_)*.012
-    ribs = [tube(np.array([a, b]), .0012, 6) for a, b in zip(top_[::1], (lambda q: q-nrm(q)*.014)(trace('front', [(976,571),(1010,561),(1050,548.5),(1085,536.5)], 60, 0)))]; chr_ += ribs
-    lo = trace('front', [(1008,614),(1035,605.5),(1060,599),(1082,594)], 24, 0); lo -= nrm(lo)*.020; chr_.append(tube(lo, .0030, 8, squash=(2, .7)))
-    sh = lamp.split(-(hl(*lamp.v.T)+.012))[1]
-    add('Headlight/drl', merge(lit), 'light_white', True); add('Headlight/blue_accent', merge(blue), 'light_blue', True); add('Headlight/chrome', merge(chr_), 'chrome', True); add('Headlight/lens', merge(lens), 'lens', True)
+    import lamps, closeup; wh, wt = closeup.warps(); lamps.head(add, lamp, hl, wh)
     # ------------------------------------------------------------------ tail lamps
-    RP_ = np.vstack([rz((921,545),(960,540.5),(1040,536.5),(1110,530)), szr((1326,534.5),(1303,537.5),(1291,539.5),(1282.5,547),(1305,551)), rz((1174,577.5),(1161,586.5),(1141,592),(1115,593.5),(1085,591),(1050,584),(1010,574),(960,560.5))]); print('taillamp outline s,z', RP_.round(3).tolist())
-    TL = chaikin(RP_, 1, .15); tl = lambda x, y, z: sdpoly(SR(x, y), z, TL)+np.where(x < 2.5, 9, 0)
-    TRK = [(772,300),(1068,300),(1072,395),(1080,424),(1091,455),(1097.5,480),(1097,495),(1088,528),(1078,562),(1068,588),(1055,614),(1042,636),(1026,653),(1002,665),(960,672),(860,680),(772,683.5),(680,680),(400,560),(400,300)]
-    trk = reg('rear', TRK, 1, .15)
+    top_ = np.vstack([rz((773,529.3),(900,528.7),(1000,527.2),(1088,525)), szr((1340,530.7),(1325,532.2),(1308.6,534),(1293,537.4))]); top_ = f3(top_, 12); zc = lambda s: np.interp(s, *top_.T); se = float(top_[-1, 0])      # upper edge of the chrome moulding, z(s)
+    th = lambda s: .0105+.0075*sstep(s, .75, 1.10); th_ = lambda s: th(s)*np.sqrt(np.clip((se-s)/.07, 0, 1)); brow = lambda s: .0125*(1-sstep(s, .62, 1.0))
+    lt = lambda s: zc(s)-th_(s)-brow(s)-.001; ss = np.linspace(.50, se-.010, 80); inn = np.stack([np.linspace(.415, .50, 12), 0*np.zeros(12)], 1); z0 = float(rz((921,546.5))[0, 1]); inn[:, 1] = z0+(lt(.50)-z0)*np.sin(np.linspace(0, np.pi/2, 12))
+    tip = szr((1282.5,547))[0]; bo = f3(np.vstack([[tip], szr((1315.7,553.3),(1335,557)), rz((1160,585.5),(1141.7,591.7),(1121.7,593.8),(1100,592.8),(1069,588),(1000,570.3),(950,557.5),(921,548))]), 12)
+    RP_ = np.vstack([inn[:-1], np.stack([ss, lt(ss)], 1), bo[:-1]]); TL = RP_; tl = lambda x, y, z: sdpoly(SR(x, y), z, TL)+np.where(x < 2.5, 9, 0)
+    TRK = [(772,300),(1055,300)]+pts(CV.TRUNK)+[(680,680),(400,560),(400,300)]
+    trk = reg('rear', TRK, 0)
     chs = lambda x, y, z: np.maximum(np.maximum(reg('rear', [(300,527.5),(772,531.5),(1010,527),(1095,524),(1150,519),(1160,522),(1150,528),(1095,530),(1010,533),(772,537.5),(300,533)], 0)(x, y, z), 4.05-x), -9)
-    cl = trace('rear', [(773,534.5),(900,533.5),(1010,530),(1086,526)], 60, 1, .002); raw('Trunk/chrome', tube(np.vstack([(cl*[1, -1, 1])[::-1], cl[1:]]), .0060, 10, squash=(.9, 1)), 'chrome_dark'); cl = trace('rear', [(1090,525.6),(1115,524.3),(1140,522.5)], 16, 1, .002); add('Taillight/chrome', tube(cl, np.linspace(.006, .0035, len(cl)), 10, squash=(.9, 1)), 'chrome_dark', True)
+    def strip(hi, lo_, s0, s1, off, crown, k=9):
+        s_ = np.linspace(s0, s1, 170); a_, b_ = [corner(s_, h(s_), True) for h in (hi, lo_)]; na, nb = nrm(a_), nrm(b_); m = grid(np.stack([a_*(1-t)+b_*t+(na*(1-t)+nb*t)*(off+crown*np.sin(np.pi*t)**.6) for t in np.linspace(0, 1, k)], 1)); return m if (m.n*np.repeat(na, k, 0)).sum(1).mean() > 0 else m.flip()
+    for nm, m, mt in (('chrome', strip(zc, lambda s: zc(s)-th_(s), 0., se, .0012, .0032), 'chrome_dark'), ('brow', strip(lambda s: zc(s)-th_(s), lambda s: zc(s)-th_(s)-brow(s)-.001, 0., .99, .0008, .0004, 5), 'gloss_black')):
+        a, b_ = m.split(trk(*m.v.T)+.0015)[0], m.split(trk(*m.v.T)-.0015)[1]; add('Trunk/'+nm, a, mt); add('Taillight/'+nm, b_, mt, True)
     lamp = cut(tl); inner, outer, _ = lamp.cut(trk, .002)
     add('Trunk/taillight_cover', inner.panel(.006, .0025), 'tail_glass', True); add('Taillight/cover', outer.panel(.006, .0025), 'tail_glass', True)
     seam = lambda m, n, mt: [add(a+n, q, mt, True) for a, q in zip(('Trunk/taillight_', 'Taillight/'), m.split(trk(*m.v.T))) if len(q.f)]
     seam(merge([lamp.moved(-.045), wall(lamp.moved(-.005), .043)]), 'bucket', 'tail_dark')
-    lit, chr_ = [], []
-    for c, tips in (((1043,556), [(1041.5,540), (1024,566), (1064,565)]), ((1101,554), [(1100,538), (1083,564), (1121,561)]), ((1153,548), [(1151,534), (1137,559), (1166,555)])):
-        m, c3, n, ring = armstar('rear', tips, c, .0195, .0100, .018, .004); lit.append(m); rg_ = c3+(ring-c3)*1.20+n*.004; rg_ = np.vstack([rg_[k]+(rg_[(k+1) % 9]-rg_[k])*np.linspace(0, 1, 5, endpoint=False)[:, None] for k in range(9)]); chr_.append(tube(rg_, .0016, 6, True, up=n))
-    lo = trace('rear', [(1030,575),(1080,584),(1120,585.5),(1158,580)], 40, 1); lo -= nrm(lo)*.012; lit.append(tube(lo, .0026, 8))
-    seam(merge(lit), 'led', 'light_red'); seam(merge(chr_), 'star_frames', 'chrome')
+    lamps.tail(add, lamp, trk, wt)
     # ------------------------------------------------------------------ grille
     GO = [(748.5,550.5),(880,555),(925,559),(943,567),(955,581),(964,597),(965,609),(958,626),(941,656),(922,684),(908,706),(896,718),(880,724),(859,727),(748.5,734)]; GO = GO+[(2*748.5-a, b) for a, b in GO[-2:0:-1]]
     GI = [(748.5,567.5),(900,571),(925,573),(940,582),(951,598),(954,608),(947,628),(930,655),(913,682),(899,701),(889,711),(874,716.5),(855,719),(748.5,725)]; GI = GI+[(2*748.5-a, b) for a, b in GI[-2:0:-1]]
@@ -262,7 +236,7 @@ def build(res=.012):
     ex = [(1009,833),(1018,826),(1060,821.5),(1120,820.5),(1144,826),(1159,840),(1151,852),(1120,857.5),(1060,858),(1036,852),(1018,843)]; eo = reg('rear', ex, 2, .2); ei = reg('rear', [(1017,834),(1024,829.5),(1060,826),(1118,825),(1140,830),(1152,840),(1146,848.5),(1118,852.5),(1060,853),(1040,848.5),(1024,841)], 2, .2)
     o = cut(eo, 0); hole, ring, _ = o.cut(ei); add('BumperRear/exhaust_tip', ring.panel(.05, .004, .007), 'chrome_dark', True); add('BumperRear/exhaust_inner', merge([hole.moved(-.09), wall(hole, .09)]), 'grille_black', True)
     kk = lambda x, y, z: np.minimum(reg('rear', [(400,789.5),(850,788.5),(950,784),(1000,775.5),(1060,765),(1118,758),(1150,757.5),(1171,767),(1183,785),(1190,808),(1190,900),(400,900)], 0)(x, y, z)+np.where(x < 4.02, 9, 0), np.maximum(np.maximum(-half('side', (1226,700), (1372,637))(x, y, z), 3.55-x), 0-9)+np.where(y < .55, 9, 0)+np.where(z > .52, 9, 0))
-    sidel = np.array([(1200,703),(1228,700),(1262,692),(1290,686),(1306,680),(1335,661),(1358,646),(1372,637),(1400,630),(1400,760),(1200,760)], float)
+    sidel = np.vstack([bz(CV.DIFFUSER_SIDE), [(1200,706),(1200,760),(1400,760),(1400,614)]])
     kk2 = lambda x, y, z: np.minimum(reg('rear', [(400,789.5),(850,788.5),(950,784),(1000,775.5),(1060,765),(1118,758),(1150,757.5),(1171,767),(1183,785),(1190,808),(1190,900),(400,900)], 0)(x, y, z)+np.where(x < 4.12, 9, 0), reg('side', sidel, 0)(x, y, z)+np.where((x < 3.5) | (y < .5), 9, 0))
     dif = cut(kk2); add('BumperRear/diffuser', dif.panel(), 'gloss_black')
     cs = trace('rear', [(774,836),(905,835),(945,836.5),(972,844),(998,857),(1030,862.5),(1080,862.5),(1130,861.5),(1156,851)], 70, 1, .004); raw('BumperRear/chrome', tube(np.vstack([(cs*[1, -1, 1])[::-1], cs[1:]]), .0055, 10, squash=(1, 1.2)), 'chrome_dark')
@@ -274,35 +248,42 @@ def build(res=.012):
     pt = reg('rear', [(640,561),(904,561),(904,621),(640,621)], 0); a = cut(pt, 0); add('Trunk/plate_recess', a.moved(-.004), 'gloss_black'); pin = a.split(reg('rear', [(643,563.5),(901,563.5),(901,618.5),(643,618.5)], 0)(*a.v.T))[0]; add('Trunk/license_plate', pin.panel(.008, .002, .003), 'plate')
     band = lambda *p: np.maximum(reg('rear', [(560,538),(772,538),(930,537),(921,545.5),(905,553),(885,557.5),(772,558),(560,558)], 0)(*p), 4.05-p[0]); add('Trunk/handle_band', cut(band, 0).panel(.006, .001, -.002), 'gloss_black')
     # ------------------------------------------------------------------ body panels
-    HF = [(748.5,300),(1200,300),(1200,470),(1120,500),(1076,527.5),(1055,535),(1030,546),(1003,555.5),(985,557.5),(963,552),(951,545.5),(934,542.5),(900,540.5),(800,536),(748.5,534.5),(300,534.5),(300,300)]
+    HF = [(748.5,300),(500,300),(500,534.5)]+pts(CV.HOOD)[:-39]+[(1200,482),(1200,300)]
     yh = curve([(-.9,.86),(-.44,.838),(-.2,.846),(.2,.856),(.42,.858),(.52,.835),(.58,.79),(.62,.74)], .035); hf = reg('front', HF, 0)
     hood = cut(lambda x, y, z: smax(np.maximum(hf(x, y, z)-np.where(x > .15, 9, 0) if False else np.where(x > .1, -9, hf(x, y, z)), y-yh(x)), np.maximum(xf(x, y)-.538, .6-z), .02), g, False); add('Hood/skin', hood.panel(), 'paint'); inner_hood(hood, yh, xf)
     ba = FS.hit('front', [(748.5, 543)])[0]; ba[1] = 0; n = nrm(ba)[0]; th = np.linspace(0, 2*np.pi, 48, endpoint=False); c_ = place(Mesh(np.stack([.0175*np.cos(th), .0175*np.sin(th), 0*th], 1), np.zeros((48, 3)), np.zeros((0, 3), int)), ba+n*.002, n).v; raw('Grille/badge', merge([tube(c_, .0022, 8, True, up=n), place(star(.0155, .14, .13), ba+n*.001, n)]), 'chrome')
     FC = C((605,-40),(600,240),(585,262),(576,300),(571,345),(570,400),(575,455),(584,500),(593,521)); BC = C((1026,511),(1018,440),(1015,375),(1019,310),(1028,252),(1040,170),(1052,115),(1064,66),(1072,20)); RC = C((1360,499),(1371,494),(1377,470),(1383,437),(1397,405),(1420,371),(1450,344),(1482,319),(1510,298),(1530,278),(1541,256),(1543,238),(1536,212),(1520,180),(1500,100),(1420,30),(1200,20))
-    fin = lambda *p: np.where(p[2] > 1.0, dlo(*p)-.020, 9.); fd = reg('side', FC[1:]+BC[:-1], 0); rd = reg('side', RC[:13]+C((1300,150),(1052,150))+BC[::-1][3:], 0)
-    lowz = lambda z: np.where(z < .20, 9., 0)
-    bline = half('side', BC[5], BC[7])
-    dfn = lambda *p: np.maximum(np.minimum(np.where(p[2] < 1.12, reg('side', FC[1:]+BC[0:6]+C((1052,115),(700,166),(640,206)), 0)(*p), 9.), fin(*p)), np.where(p[2] > .95, -bline(*p), -9.))+lowz(p[2])
-    drn = lambda *p: np.maximum(np.minimum(np.where(p[2] < 1.12, reg('side', BC[0:6]+C((1052,115),(1300,100),(1440,132))+RC[::-1][4:], 0)(*p), 9.), fin(*p)), np.where(p[2] > .95, bline(*p), -9.))+lowz(p[2])
-    for n, o_, dy in (('Front', (0, 0), 0), ('Rear', (459, -9), 0)):
-        pl = [(a+o_[0], b+o_[1]) for a, b in ((896,284),(909,275.5),(945,272.5),(985,270.5),(992,274),(984,283),(962,288.5),(903,290))]; f = reg('side', C(*pl), 2, .2); h = cut(f, .0022); add(f'Door{n}/handle', h.panel(.012, .004, .006), 'paint', True)
-        ln = trace('side', C(*[(a+o_[0], b+o_[1]) for a, b in ((904,287.5),(945,286.5),(975,283.5))]), 14, 1, .0075); add(f'Door{n}/handle_chrome', tube(ln, .0016, 6), 'chrome_dark', True)
-    v_ = cut(reg('side', C((461,301),(470,294),(500,291),(541,289.5),(547,296),(543,306),(505,309),(476,310)), 2, .2), 0); vi, vo, _ = v_.cut(reg('side', C((490,300),(500,296),(538,294),(540,301),(505,305),(494,305)), 1, .2)); add('Fender/badge', vo.panel(.006, .002, .004), 'black_plastic', True); add('Fender/badge_vent', vi.moved(-.008), 'grille_black', True)
-    ln = trace('side', C((463,302),(478,308),(505,307.5),(542,304.5)), 20, 1, .006); add('Fender/badge_chrome', tube(ln, .0018, 6), 'chrome_dark', True)
+    lowz = lambda z: np.where(z < .20, 9., 0); topw = bz(CV.WINDOW_OUTER[:4])[::-1]
+    OUT = pts(CV.DOOR_F)+[tuple(q) for q in bz(CV.DOOR_BOTTOM)[::-1][1:]]+[tuple(q) for q in bz(CV.DOOR_R)[::-1][1:]]+[tuple(q) for q in topw[1:-1]]; ot = reg('side', OUT, 0); allf = lambda *q: ot(*q)+lowz(q[2])
+    dfn = lambda *p: np.maximum(allf(*p), split(*p)); drn = lambda *p: np.maximum(allf(*p), -split(*p))
+    HX = lambda q: [((835+a/8.333)/1.2, (640+b/8.333)/1.2) for a, b in q]
+    PK = [(205,241),(214,221),(268,186),(370,164),(560,151),(770,142),(783,150),(778,180),(731,230),(700,244),(560,253),(240,263),(210,256)]; BLD = [(214,243),(226,231),(286,206),(380,189),(560,176),(764,167),(772,172),(766,186),(724,224),(696,236),(560,245),(242,255),(218,251)]
+    for n, sh in (('Front', (0, 0)), ('Rear', (284.6, -5.6))):
+        mv = lambda q: [(a+sh[0], b+sh[1]) for a, b in HX(q)]; pk = reg('side', mv(PK), 1, .2); bd = reg('side', mv(BLD), 1, .2); q = lamps.subdiv(cut(pk, 0), 2)
+        add(f'Door{n}/handle_pocket', merge([q.moved(-.020), wall(q, .020)]), 'black_plastic', True); b_ = q.split(bd(*q.v.T))[0]; add(f'Door{n}/handle', b_.panel(.012, .0022, .0012), 'paint', True)
+        ln = trace('side', mv([(232,222),(290,193),(390,175),(560,162),(766,154)]), 30, 1, -.004); add(f'Door{n}/handle_chrome', tube(ln, .0011, 6), 'chrome_dark', True)
+    VX = lambda q: [((520+a/10)/1.2, (650+b/10)/1.2) for a, b in q]
+    vr = lamps.subdiv(cut(reg('side', VX([(160,292),(180,262),(300,240),(560,216),(740,207),(776,230),(779,300),(750,346),(700,358),(330,376),(288,372),(218,340),(164,306)]), 1, .2), 0), 2); f_ = lambda q, n_=1: reg('side', VX(q), n_, .15)
+    ins = vr.split(f_([(176,292),(192,272),(304,250),(560,227),(734,219),(764,236),(767,297),(742,336),(698,347),(330,365),(292,361),(228,332),(180,305)])(*vr.v.T)); add('Fender/badge', ins[1].panel(.008, .0015, .003), 'gloss_black', True)
+    cap = ins[0].split(half('side', VX([(322,380)])[0], VX([(352,230)])[0])(*ins[0].v.T)); a_, b_ = cap if cap[0].v[:, 0].mean() < cap[1].v[:, 0].mean() else cap[::-1]
+    add('Fender/badge_cap', a_.panel(.008, .002, .0025), 'chrome_dark', True); add('Fender/badge_vent', merge([b_.moved(-.012), wall(b_, .012)]), 'grille_black', True)
+    bars_ = [tube(trace('side', VX(q), 14, 1, -.003), r, 6, squash=(1, .8)) for q, r in (([(420,325),(520,318),(600,300),(720,290)], .0022), ([(560,285),(640,280),(745,272)], .0016), ([(735,240),(752,260),(752,310),(715,338),(690,340)], .0028), ([(388,262),(392,300),(378,335)], .0024))]; add('Fender/badge_chrome', merge(bars_), 'chrome_dark', True)
     kb = len(backs); df = cut(dfn); dr = cut(drn); wd = backs[kb:]; del backs[kb:]; [add(n, w, 'black_plastic', True) for n, w in zip(('DoorFront/edge_seal', 'DoorRear/edge_seal'), wd)]; add('DoorFront/skin', df.panel(), 'paint', True); add('DoorRear/skin', dr.panel(), 'paint', True)
     da = lambda *p: np.minimum(dfn(*p), drn(*p)); ap = M0.split(np.maximum(da(*M0.v.T), .5-M0.v[:, 1]))[0]; bl_ = lambda p: np.abs(p[:, 0]-BX(p[:, 2]))
     ring = ap.split(np.minimum(-(da(*ap.v.T)+np.where(ap.v[:, 2] > .97, .030, .050)), bl_(ap.v)-.055))[0]; ring = ring.split(np.maximum(-9, -da(*ring.v.T)*0-1))[0]; add('Frame/door_aperture', ring.moved(-.056).panel(.03, .004), 'paint', True)
     sl = ap.split(np.maximum(-(da(*ap.v.T)+.030), da(*ap.v.T)+.022))[0]; add('Body/door_seal', sl.moved(-.050).panel(.004, .003), 'rubber', True)
-    ln = trace('side', C((497,522.5),(700,518.5),(1000,511.5),(1200,505),(1366,496.5)), 60, 1, .003); add('Body/sill_chrome', tube(ln, .0042, 8, squash=(.8, 1.1)), 'trim_dark', True)
+    # side skirt, black shadow strip between door and skirt
+    SKB = bz(CV.SKIRT); sk = cut(lambda x, y, z: np.maximum(np.maximum(reg('side', [*map(tuple, SKB), (1040,760), (430,760)], 0)(x, y, z), z-.42), np.where((x < .25) | (x > 2.95), 9., -9.)), .0012); add('Body/side_skirt', sk.panel(), 'paint', True)
+    gp = cut(reg('side', [tuple(q) for q in bz(CV.DOOR_BOTTOM)[::-1]]+[tuple(q) for q in SKB[::-1] if 526 < q[0] < 1009], 0), 0); add('Body/sill_strip', gp.moved(-.006), 'gloss_black', True)
+    ln = trace('side', [tuple(q) for q in bz(CV.SILL_BLACK)[::6]], 70, 1, .001); add('Body/sill_moulding', tube(ln, .0032, 8, squash=(.7, 1)), 'trim_dark', True)
     trunk = cut(lambda x, y, z: np.maximum(trk(x, y, z), 3.80-xr(x, y)), g, False); add('Trunk/skin', trunk.panel(), 'paint'); add('Trunk/inner_panel', merge([trunk.moved(-.035).flip(), wall(trunk.moved(-.010), .025)]), 'carpet')
     TR = cut(lambda x, y, z: np.maximum(np.maximum(y-.70, z-.26), np.maximum(-.50-x, x-3.60)), .003); t1, t2, _ = TR.cut(lambda x, y, z: x-.75, .003); t2, t3, _ = t2.cut(lambda x, y, z: x-2.80, .003)
     for n, t in (('front', t1), ('mid', t2), ('rear', t3)): add('Underbody/tray_'+n, t.panel(.01), 'black_plastic')
     rl = curve([(1.2,.60),(1.5,.600),(2.1,.572),(2.9,.572),(3.15,.585)], .1); RP = cut(lambda x, y, z: np.maximum(np.maximum(y-rl(x), 1.28-z), 0-9)); add('Roof/panel', RP.panel(), 'paint')
-    RBL = [(1160,603),(1185,599),(1210,595.5),(1230,590),(1246,580),(1262,565),(1276,551),(1283,546),(1291,539),(1303,537),(1326,534),(1343,530),(1420,512),(1420,800),(1160,800)]; RB = cut(lambda x, y, z: np.where(y > .45, reg('side', RBL, 0)(x, y, z), 9.)*1. if False else np.maximum(reg('side', RBL, 0, .2, False)(x, y, z), 3.2-x)); add('BumperRear/skin', RB.panel(), 'paint')
-    FBL = [(100,586),(190,584),(214,577),(244,574),(258,578),(270,581.5),(300,596),(330,612),(330,800),(100,800)]; FB = cut(lambda x, y, z: np.maximum(reg('side', FBL, 0, .2, False)(x, y, z), x+.02)); add('BumperFront/skin', FB.panel(), 'paint')
-    FE = cut(lambda x, y, z: np.maximum(x-.72, z-1.03)); add('Fender/skin', FE.panel(), 'paint', True)
-    SI = cut(lambda x, y, z: np.maximum(z-.31, x-2.95)); add('Body/rocker', SI.panel(), 'paint', True); AP = cut(lambda x, y, z: x-2.95); add('Body/a_pillar_roof_rail', AP.panel(), 'paint', True)
-    fl = reg('side', [(1135,528),(1138,516),(1152,512),(1172,512),(1187,516),(1194,527),(1197.5,540),(1195,549),(1184,555),(1165,555.5),(1148,554),(1139,545)], 2, .22); fuel, rest, w = M.cut(fl, g); add('Body/fuel_flap', fuel.panel(), 'paint', True); add('Body/fuel_flap_back', w.moved(-.013), 'black_plastic', True); add('Body/quarter_panel', rest.panel(), 'paint', True)
+    RBL = [tuple(q) for q in bz(CV.REAR_BUMPER)[::-1]]+[(1300,545),(1352,549),(1420,552),(1420,800),(1160,800)]; RB = cut(lambda x, y, z: np.where(y > .45, reg('side', RBL, 0)(x, y, z), 9.)*1. if False else np.maximum(reg('side', RBL, 0, .2, False)(x, y, z), 3.2-x)); add('BumperRear/skin', RB.panel(), 'paint')
+    FBL = [(100,586),(190,584),(214,577),(244,574),(258,578)]+pts(CV.FRONT_BUMPER)+[(330,612),(330,800),(100,800)]; FB = cut(lambda x, y, z: np.maximum(reg('side', FBL, 0, .2, False)(x, y, z), x+.02)); add('BumperFront/skin', FB.panel(), 'paint')
+    fp_ = reg('side', [(60,380),(470,380),(531,511),(543,517.5),(546,535),(546,770),(60,770)], 0); FE = cut(lambda x, y, z: np.maximum(np.maximum(fp_(x, y, z), x-.95), .15-z)); add('Fender/skin', FE.panel(), 'paint', True)
+    fl = reg('side', bz(CV.FUEL)[:-1], 0); fuel, rest, w = M.cut(fl, g); add('Body/fuel_flap', fuel.panel(), 'paint', True); add('Body/fuel_flap_back', w.moved(-.013), 'black_plastic', True); add('Body/side_outer', rest.panel(), 'paint', True)
     add('Body/shutline_backing', merge(backs), 'black_plastic')
     details(); interior(M, df, dr); wheels(); import mech; mech.build(); return P
 BX = lambda z: np.interp(z, [.25,.42,.57,.71,.85,.99,1.13,1.28,1.45], [1.87,1.825,1.82,1.835,1.858,1.888,1.918,1.948,1.985])   # B-pillar centre line
@@ -324,8 +305,8 @@ def details():
     def hs(x, y, z):
         u = (y-.955)/.112; t = np.clip((u+1)/2, 0, 1)
         cx = 1.085+.030*t; cz = 1.062+.010*t
-        hz = .056+.020*np.sin(np.pi*np.clip(t*.9, 0, 1))-.006*t; front = .150-.045*t**2
-        X = x-cx; e = np.sqrt((np.minimum(X, 0)/front)**2+(z-cz)**2/hz**2+np.abs(u)**4+1e-9)
+        hz = np.where(z > cz, np.interp(t, [0,.12,.30,.55,.8,1], [.050,.071,.075,.062,.046,.032]), np.interp(t, [0,.3,1], [.040,.043,.041])); front = .150-.045*t**2
+        X = x-cx; e = (np.abs(np.minimum(X, 0)/front)**2.3+np.abs((z-cz)/hz)**2.7+np.abs(u)**6+1e-9)**(1/2.4)
         return smax((e-1)*.05, X-.034, .012)
     m = mc(hs, [(.88, 1.18), (.82, 1.09), (.96, 1.17)], .005)
     glassf = lambda x, y, z: np.maximum(np.maximum(np.abs(y-.955)-.090, np.abs(z-1.069)-.043), 1.085-x)+np.maximum(0, np.abs(y-.955)/.090+np.abs(z-1.069)/.043-1.65)*.05

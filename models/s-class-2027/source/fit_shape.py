@@ -8,11 +8,11 @@ PT = dict(side=[(1326,500),(1334,515),(1341,531),(1352,558),(1361,578),(1371,600
 def rays(v, px):
     q = Q[v]; M = R3(*q[3:6])@BASE[v]; d = np.column_stack([(np.array(px)-[750, 500])/(1000*q[6]), np.ones(len(px))])@M
     return q[:3], d/np.linalg.norm(d, axis=1)[:, None]
-def hit(v, px):
-    """first intersection of photo pixels with the body surface"""
-    o, d = rays(v, np.atleast_2d(np.asarray(px, float))); t = np.linspace(3, 13, 900); p = o+d[:, None]*t[None, :, None]; f = shape.field(*np.moveaxis(p, -1, 0)); i = (f < 0).argmax(1)
+def hit(v, px, depth=0.):
+    """first intersection of photo pixels with the body surface (or a layer `depth` below it)"""
+    o, d = rays(v, np.atleast_2d(np.asarray(px, float))); t = np.linspace(.8 if v in ('hl', 'tl') else 3, 13, 1100); p = o+d[:, None]*t[None, :, None]; f = shape.field(*np.moveaxis(p, -1, 0))+depth; i = (f < 0).argmax(1)
     lo, hi = t[np.maximum(i-1, 0)], t[i]
-    for _ in range(25): m = (lo+hi)/2; ins = shape.field(*(o+d*m[:, None]).T) < 0; lo, hi = np.where(ins, lo, m), np.where(ins, m, hi)
+    for _ in range(25): m = (lo+hi)/2; ins = shape.field(*(o+d*m[:, None]).T)+depth < 0; lo, hi = np.where(ins, lo, m), np.where(ins, m, hi)
     r = o+d*hi[:, None]; r[~(f < 0).any(1)] = np.nan; return r
 if __name__ == '__main__':
     S = []

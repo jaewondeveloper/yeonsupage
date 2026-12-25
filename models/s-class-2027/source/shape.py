@@ -21,7 +21,7 @@ def smax(a, b, k):
     return np.maximum(a, b)+h*h*h*k/6
 def smin(a, b, k): return -smax(-a, -b, k)
 def sstep(x, a, b):
-    t = np.clip((x-a)/(b-a), 0, 1); return t*t*(3-2*t)
+    t = np.clip((x-a)/(b-a), 0, 1); return t*t*t*(10-15*t+6*t*t)      # curvature-continuous
 
 # --- profile curves digitised from the 4-view drawing (x, value) ---
 W = curve([(-1.0,.945),(-.6,.955),(-.4,.963),(-.15,.967),(.2,.969),(.33,.968),(.52,.957),(.7,.955),(2.5,.955),(2.75,.959),(3.0,.973),(3.2,.980),(3.45,.979),(3.6,.972),(3.75,.955),(3.95,.925),(4.15,.893),(4.5,.835)], .07)
@@ -33,13 +33,25 @@ GB = curve([(.2,.74),(.62,.800),(.9,.838),(1.2,.850),(2.2,.853),(2.9,.848),(3.25
 NOSEZ = curve([(.10,.060),(.20,.012),(.28,0),(.50,0),(.56,.006),(.62,.015),(.68,.028),(.74,.048),(.80,.078),(.90,.15)], .02)
 TAILZ = curve([(.16,.10),(.24,.012),(.30,.003),(.38,.002),(.46,0),(.61,0),(.68,.016),(.80,.043),(.92,.070),(.99,.092),(1.05,.115),(1.2,.16)], .014)
 BOT = curve([(-.95,.225),(-.7,.195),(-.4,.182),(.5,.174),(2.7,.186),(3.55,.192),(3.7,.205),(4.15,.246),(4.45,.250)], .06)
-_sec = curve([(-.90,.115),(-.80,.034),(-.74,.012),(-.69,.010),(-.62,.022),(-.55,.027),(-.47,.013),(-.34,.001),(-.24,0),(-.15,.005),(-.09,.014),(-.045,.026),(0,.045),(.05,.090),(.10,.16)], .024)   # inset vs. height below the shoulder
+_sec = curve([(-.90,.115),(-.80,.034),(-.74,.012),(-.69,.013),(-.62,.017),(-.55,.015),(-.47,.009),(-.34,.001),(-.24,0),(-.15,.005),(-.09,.014),(-.045,.026),(0,.045),(.05,.090),(.10,.16)], .024)   # inset vs. height below the shoulder
 
 class Tuned:
     """digitised curve + small spline correction solved from the photographs (shape_fit.json)"""
     def __init__(s, f, k): s.f, s.k, s.d = f, np.array(k, float), np.zeros(len(k)); s.set(s.d)
-    def set(s, d): s.d = np.array(d, float); s.c = CubicSpline(s.k, s.d, bc_type='natural')
-    def __call__(s, x): return s.f(x)+s.c(np.clip(x, s.k[0], s.k[-1]))
+    def set(s, d): s.d = np.array(d, float); s.c = CubicSpline(s.k, s.d, bc_type='natural'); s.g = None
+    def raw(s, x): return s.f(x)+s.c(np.clip(x, s.k[0], s.k[-1]))
+    def fair(s, spans):
+        """replace the measured curve by low-order splines: [(from, to, interior knots, degree)], blended where they meet"""
+        from scipy.interpolate import LSQUnivariateSpline
+        s.g = []
+        for a, b, k, d in spans: x = np.linspace(a, b, 500); s.g.append((a, b, LSQUnivariateSpline(x, s.raw(x), k, k=d)))
+    def _ev(s, g, x):
+        a, b, f = g; q = np.clip(x, a, b); return f(q)+f(a, 1)*np.minimum(x-a, 0)+f(b, 1)*np.maximum(x-b, 0)
+    def __call__(s, x):
+        if s.g is None: return s.raw(x)
+        y = s._ev(s.g[0], x)
+        for p, q in zip(s.g[:-1], s.g[1:]): w = sstep(x, p[1], q[0]); y = y*(1-w)+s._ev(q, x)*w
+        return y
 ROOF = Tuned(ROOF, [.58,.75,.95,1.15,1.35,1.55,1.8,2.1,2.4,2.7,2.95,3.2,3.45,3.65,3.82,3.98])
 H = Tuned(H, [-.92,-.82,-.70,-.55,-.35,-.1,.15,.4,.62,1.2,2.6,3.6,3.78,3.92,4.06,4.20,4.32])
 E = Tuned(E, [-.8,-.4,0,.4,.8,1.6,2.6,3.0,3.4,3.8,4.2]); GB = Tuned(GB, [.6,1.0,1.6,2.4,3.0,3.4,3.8]); W = Tuned(W, [-.7,-.35,0,.4,1.5,2.7,3.0,3.3,3.6,3.9,4.2])
@@ -65,6 +77,9 @@ def side(x, z):
     g = _sec(u); b_ = low*sstep(-u, .16, .42); w_ = np.maximum(-u-.24, 0); g = g*(1-b_)+low*.22*w_*w_
     q = u+.20
     y = W(x)+T['wt']*sstep(x, 3.5, 4.2)-g-T['hs']*rear*.5*(q+np.sqrt(q*q+.004))
+    # straight character line low on the doors: the skin flares out to it, then tucks under
+    m_ = sstep(x, .35, .85)*(1-sstep(x, 2.45, 2.80)); zc_ = .392+.040*(x-.54); a_ = z-zc_; hyp = np.sqrt(a_*a_+.00006); y += m_*(.016*np.clip(1-np.abs(a_)/.26, 0, 1)**2-.030*np.maximum(.5*(hyp-a_), 0))
+    t_ = (.565+.115*np.clip((x-3.67)/.66, 0, 1))-z; y -= .085*sstep(x, 3.45, 3.95)*.5*(t_+np.sqrt(t_*t_+.0002))     # bumper crease running into the tail
     d = archd(x, z)
     y += .005*sstep(-d, -.115, -.050)                   # wide flat wheel-arch lip
     return y
@@ -89,7 +104,7 @@ def field(x, y, z):
     zt = np.clip((z-.60)/.4, 0, 1.3)
     tail = x-(X1-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp']-TAILZ(z)-T['tz']*zt-dish(ay, z))
     b = smax(b, nose, .15-.09*sstep(z, .66, .80))
-    b = smax(b, tail, .16-.135*sstep(z, .97, 1.035))
+    b = smax(b, tail, .16-.138*sstep(z, .915, .985))
     b = smax(b, BOT(x)-z, .05-.036*sstep(x, 3.6, 4.0))
     rr = sstep(x, 2.9, 3.7); zb = E(x)+T['er']*rr
     v = z-zb
@@ -208,6 +223,30 @@ def chaikin(p, n=3, k=.25, closed=True):
         r = np.stack([a*(1-k)+q*k, a*k+q*(1-k)], 1).reshape(-1, p.shape[1])
         p = r if closed else np.vstack([p[:1], r, p[-1:]])
     return p
+def segfit(q, m, tol, dmax=5):
+    """single polynomial arc through traced points: lowest degree within `tol`; fitted to the densified polyline so it cannot swing between points"""
+    q = np.asarray(q, float); n = len(q); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]; u = L/L[-1]; t = np.linspace(0, 1, m); base = lambda t: q[0]*(1-t)[:, None]+q[-1]*t[:, None]
+    if n == 2: return base(t)
+    v = np.linspace(0, 1, 90); D = np.stack([np.interp(v, u, q[:, i]) for i in range(q.shape[1])], 1)
+    for d in range(2, dmax+1):
+        A = lambda t: np.stack([t*(1-t)*np.polynomial.legendre.Legendre.basis(k)(2*t-1) for k in range(d-1)], 1)
+        c = np.linalg.lstsq(np.vstack([A(v), 4*A(u)]), np.vstack([D-base(v), 4*(q-base(u))]), rcond=None)[0]
+        if np.linalg.norm(A(u)@c+base(u)-q, axis=1).max() < tol: break
+    return A(t)@c+base(t)
+def fair(P, closed=True, ang=34, tol=1.4, m=36, sig=5.):
+    """turn a hand-traced outline into clean curves: polynomial arcs between real corners, one smooth loop when there are none"""
+    P = np.asarray(P, float); n = len(P); per = np.linalg.norm(np.diff(P, axis=0), axis=1).sum(); tol = min(tol, .0045*per); sig = min(sig, .014*per)
+    if not closed:
+        d = np.diff(P, axis=0); a = np.degrees(np.arccos(np.clip((d[1:]*d[:-1]).sum(1)/np.linalg.norm(d[1:], axis=1)/np.linalg.norm(d[:-1], axis=1), -1, 1))); c = [0]+[i+1 for i in np.nonzero(a > 45)[0]]+[n-1]
+        return np.vstack([segfit(P[i:j+1], m, tol)[(1 if i else 0):] for i, j in zip(c[:-1], c[1:])])
+    d0 = P-np.roll(P, 1, 0); d1 = np.roll(P, -1, 0)-P; a = np.degrees(np.arccos(np.clip((d0*d1).sum(1)/np.linalg.norm(d0, axis=1)/np.linalg.norm(d1, axis=1), -1, 1))); c = np.nonzero(a > ang)[0]
+    if len(c) < 2:
+        from scipy.interpolate import splprep, splev
+        Q = np.vstack([P, P[:1]]); u = np.r_[0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1)**.5)]; k, _ = splprep(Q.T, u=u/u[-1], per=1, s=n*(tol*.55)**2); X = np.array(splev(np.linspace(0, 1, 600), k)).T
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]; t = np.linspace(0, L[-1], 401)[:-1]; X = np.stack([np.interp(t, L, X[:, i]) for i in range(2)], 1); w = sig/(L[-1]/400); return gaussian_filter1d(X, w, axis=0, mode='wrap')
+    out = []
+    for i, j in zip(c, np.r_[c[1:], c[0]+n]): out.append(segfit(P[np.arange(i, j+1) % n], m, tol)[:-1])
+    return np.vstack(out)
 def sdpoly(u, v, P):
     u, v = np.ravel(u), np.ravel(v); d = np.full(u.shape, 1e9); s = np.ones(u.shape)
     for a, b in zip(P, np.roll(P, -1, 0)):
@@ -231,10 +270,17 @@ tail_x = lambda y, z: solve(0, y, z, 3.6, 4.6)
 side_y = lambda x, z: solve(1, x, z, .1, 1.1)
 top_z = lambda x, y: solve(2, x, y, .6, 1.6)
 
+def fair_all():
+    ROOF.fair([(.60, 3.92, [1.15, 1.75, 2.6, 3.3], 4)])
+    H.fair([(-.90, .72, [-.55, .0], 4), (3.55, 4.34, [3.95], 3)])
+    E.fair([(-.85, 4.35, [.1, 1.4, 2.8, 3.6], 4)]); GB.fair([(.60, 3.85, [1.3, 2.8], 4)])
+    W.fair([(-.75, .75, [.05], 4), (1.10, 2.35, [], 1), (2.70, 4.30, [3.35], 4)])
+    NOSEZ.fair([(.24, .88, [.45, .66], 3)]); TAILZ.fair([(.24, .60, [], 3), (.66, 1.08, [], 3)])
 def load_fit():
     import json, os
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'shape_fit.json')
     if os.path.exists(p):
         j = json.load(open(p)); T.update(j['T'])
         for k, d in j['curves'].items(): CURVES[k].set(d)
+        fair_all()
 load_fit()
