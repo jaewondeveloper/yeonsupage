@@ -28,6 +28,8 @@ P.update(sA=dict(front=(1030,590), q46=a(425,297)), sA_u=dict(front=(1028,566), 
  t3u=dict(rear=(1151,534), q47=b(1705,1272)), t3l=dict(rear=(1137,559), q47=b(1602,1335)), t3r=dict(rear=(1167,555), q47=b(1780,1325)))
 P.update(roof=dict(front=(748.5,278.6), rear=(772,252.9), side=(872.2,399.5)), fen_f=dict(front=(1114.5,680)), fen_fl=dict(front_=(382.5,680)), fen_r=dict(rear=(1200.5,668)), fen_rl=dict(rear_=(343.5,668)))
 KNOWN = dict(roof=(2.10, 0, 1.503), fen_f=(-.02, .952, .62), fen_fl=(-.02, .952, .62), fen_r=(3.25, .9605, .66), fen_rl=(3.25, .9605, .66))      # official height and width
+P['hl_inbot']['side'] = (188.8, 617.5); P['hl_intop']['side'] = (191.5, 584.5)
+P.update(int_o=dict(front=(1116.5, 744), side=(213.5, 702), q46=a(740, 785)), loop_o=dict(front=(1108, 744), side=(204, 699), q46=a(688, 812)), int_t=dict(front=(1080, 663), side=(187, 644), q46=a(480, 540)), int_b=dict(front=(1060, 787), side=(198, 719), q46=a(480, 940)))
 SYM = [('gr_r', 'gr_l'), ('intake', 'intake_l'), ('plate_f_t', 'plate_f_l'), ('plate_r_t', 'plate_r_tl'), ('plate_r_b', 'plate_r_bl')]
 Y0 = ('badge', 'star', 'rstar', 'bar_t', 'bar_b')
 def look(p, t): f = np.array(t, float)-p; f /= np.linalg.norm(f); r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r); return np.stack([r, -np.cross(r, f), f])
@@ -39,7 +41,7 @@ def run(verbose=True):
     for n in N:
         v, px = next(iter(P[n].items())); v = v.rstrip('_'); h = None
         if v in ('side', 'front', 'rear'): h = FS.hit(v, [px])[0]
-        X0.append(np.abs(h)*[np.sign(h[0]), 1, 1] if h is not None and np.isfinite(h).all() else [0, .9, .5])
+        X0.append(np.abs(h)*[np.sign(h[0]), 1, 1] if h is not None and np.isfinite(h).all() else [-.45 if 'int_' in n or 'loop' in n else 0, .85, .4])
     X0 = np.array(X0)
     for k, p in KNOWN.items(): X0[N.index(k)] = p
     X0[N.index('hub_f')] = [0, .915, .362]; X0[N.index('hub_r')] = [3.216, .929, .362]; X0[N.index('star')] = [-.69, 0, .90]; q0 = np.concatenate([np.r_[Q[v], 0][:8] for v in VS]); nq = len(q0)

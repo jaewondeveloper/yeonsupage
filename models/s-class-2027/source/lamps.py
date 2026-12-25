@@ -67,14 +67,19 @@ def head(add, lamp, hl, w):
     add('Headlight/inner_cheek', L.piece([(225,420),(262,330),(300,370),(330,470),(395,640),(330,652),(262,575)], .020, .010, .003), 'lamp_grey', True)
     add('Headlight/module_plate', L.piece([(400,480),(500,462),(500,482),(402,502)], .030, .002, .0006, 0), 'lamp_silver', True)
 
-def tail(add, lamp, trk, w):
+def tail(add, lamp, trk, w, regr, regq):
     L = Layer(lamp, w); put = lambda n, m, mt: split(add, trk, n, m, mt)
-    left = [[(652,166),(660,169),(653,216),(683,260),(671,282),(566,230),(563,216),(624,196)], [(866,233),(879,236),(868,286),(906,349),(890,363),(750,315),(743,301),(762,290),(832,262)], [(1196,286),(1209,290),(1201,346),(1262,396),(1240,418),(1022,386),(1013,369),(1042,350),(1150,320)]]
-    right = [[(664,166),(685,171),(700,230),(716,262),(690,286),(681,281),(689,258),(660,214)], [(884,236),(915,243),(926,291),(956,335),(955,360),(906,371),(901,366),(913,346),(874,288)], [(1218,284),(1270,286),(1291,336),(1361,376),(1350,401),(1276,420),(1271,396),(1212,346)]]
-    put('star_blades', merge([L.piece(p, .013, .010, .0014, 0) for p in left]+[L.piece(p, .009, .012, .0014, 0) for p in right]), 'light_red')
-    put('star_frames', merge([L.ring(p, .0021, .012, .012, 0) for p in left+right]), 'tail_chrome')
-    fac = [[(645,192),(652,212),(676,250),(652,240),(612,222),(638,212)], [(861,254),(866,288),(896,336),(858,318),(806,298),(846,284)], [(1186,308),(1196,346),(1240,398),(1172,372),(1088,352),(1160,340)]]; put('star_facets', merge([L.piece(p, .0122, .001, .0003, 0) for p in fac]), 'light_red_soft')
-    put('led_line', merge([tube(L.path([(566,268),(610,286),(652,306)], 16, .010), .0024, 8), tube(L.path([(668,334),(800,386),(950,424),(1100,436),(1230,424),(1345,402)], 60, .010), .0026, 8), tube(L.path([(366,52),(440,84),(496,110)], 14, .010), .0016, 6)]), 'light_red')
+    import curves as CV
+    on = lambda m, poly: (regq if v3 else regr)(poly)(*m.v.T); body, rim_, core, bed = [], [], [], []
+    for q, k, v3 in ((CV.STAR_BODY[0], CV.STAR_CORE[0], 0), (CV.STAR_BODY[1], CV.STAR_CORE[1], 0), (CV.STAR3_BODY, CV.STAR3_CORE, 1)):
+        P_ = K.chaikin(q, 2, .15); C_ = K.chaikin(k, 1, .10); m = L.m.split(on(L.m, P_))[0]
+        o_, r_ = m.split(on(m, P_)+.0021); rim_.append(r_.moved(-.0085).panel(.006, .0006))                       # thin outer light guide
+        i_, g_ = o_.split(on(o_, P_)+.0052); bed.append(g_.moved(-.015))                                        # dark groove
+        f_, b_ = i_.split(on(i_, C_)); body.append(b_.moved(-.0100).panel(.006, .0008)); core.append(f_.moved(-.0125).panel(.002, .0004))
+    put('star_rims', merge(rim_), 'light_red_soft'); put('star_blades', merge(body), 'light_red'); put('star_grooves', merge(bed), 'tail_dark'); put('star_facets', merge(core), 'light_red_deep')
+    rl = lambda path, d, n=90: (lambda q: q-nrm(q)*d)((lambda h: np.stack([h[:, 0], np.abs(h[:, 1]), h[:, 2]], 1))(closeup.FS.hit('rear', resample(CV.bez(path, 60), n))))
+    put('led_line', tube(rl(CV.LED_LINE, .012), .0032, 8, squash=(1, .6)), 'light_red_soft')
+    for d_, y_ in ((.006, 0), (.006, 3.2), (.006, 6.2)): put('edge_line_%d' % y_, tube(rl([tuple(np.add(q, (0, -y_))) if not isinstance(q[0], tuple) else tuple(tuple(np.add(t, (0, -y_))) for t in q) for q in CV.LAMP_LOWER], d_), .0009, 6), 'tail_prism')
     # turn signal strip with its row of prisms
     put('indicator_bed', L.piece([(668,360),(760,380),(900,418),(1070,462),(1112,482),(960,482),(820,446),(720,402)], .014, .006), 'tail_dark')
     pr = []
@@ -83,5 +88,3 @@ def tail(add, lamp, trk, w):
     put('indicator_prisms', merge([p for p in pr if len(p.f)]), 'tail_prism')
     # side reflector, dark brow under the chrome and the stepped edge lines
     put('side_reflector', L.piece([(1350,325),(1440,300),(1470,272),(1570,245),(1600,250),(1655,292),(1480,372),(1430,378),(1385,340)], .008, .006, .001, 1, .1), 'tail_reflector')
-    put('fins', merge([tube(L.path(q, 70, d), .0009, 6) for q, d in (([(664,382),(760,432),(880,482),(980,502),(1100,490),(1260,446),(1500,364),(1672,302)], .004), ([(650,376),(740,432),(860,490),(975,511),(1090,500),(1255,454),(1500,370),(1686,302)], .004), ([(470,214),(560,308),(624,360)], .004))]), 'tail_prism')
-    put('grid_panels', merge([L.piece([(960,262),(1050,268),(1130,290),(1080,320),(1000,350),(975,330),(945,285)], .016, .003, n=0), L.piece([(505,152),(545,148),(560,160),(520,170)], .016, .003, n=0)]), 'tail_reflector')

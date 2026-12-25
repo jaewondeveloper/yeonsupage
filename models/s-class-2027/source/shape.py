@@ -60,8 +60,8 @@ _sec = Tuned(_sec, [-.62,-.45,-.30,-.20,-.12,-.05,0,.05,.10]); CURVES = dict(ROO
 
 ARCHES = [[0.0073, 0.3589, 0.4069, 1.0158], [3.2158, 0.377, 0.433, 1.1265]]   # centre x, centre z, radius, vertical scale (traced)
 # centre-line sections of nose and tail, drawn by eye through the surveyed points (height, x)
-NOSEX = curve([(.17,-.760),(.21,-.806),(.26,-.832),(.32,-.844),(.42,-.845),(.52,-.840),(.62,-.827),(.70,-.806),(.76,-.782),(.80,-.752),(.90,-.66)], .016)
-TAILX = curve([(.20,4.24),(.24,4.330),(.29,4.372),(.36,4.390),(.45,4.393),(.54,4.399),(.61,4.414),(.650,4.425),(.685,4.410),(.73,4.372),(.79,4.340),(.86,4.320),(.92,4.314),(.97,4.303),(1.02,4.284),(1.06,4.262),(1.2,4.20)], .010)
+NOSEX = curve([(0.17,-0.8117),(0.21,-0.8553),(0.26,-0.8788),(0.32,-0.8796),(0.42,-0.8709),(0.52,-0.8678),(0.62,-0.8621),(0.7,-0.8470),(0.76,-0.8231),(0.8,-0.7953),(0.9,-0.7034)], .016)
+TAILX = curve([(.20,4.24),(.24,4.330),(.29,4.372),(.36,4.390),(.45,4.393),(.54,4.399),(.61,4.414),(.650,4.425),(.685,4.410),(.73,4.372),(.79,4.340),(.86,4.324),(.935,4.316),(1.0,4.286),(1.062,4.255),(1.2,4.190)], .008)
 def archd(x, z, r=None):
     """distance-like fn to the wheel-arch openings (ellipse + straight-down skirt)"""
     out = None
@@ -93,19 +93,16 @@ def top(x, y):
     hood = (1-sstep(x, .3, .75))*sstep(x, -.80, -.40)
     c = .30+.46*np.clip((x+.73)/1.35, 0, 1)**.55        # crease 131 of the plan view
     t += hood*.010*(1-sstep(np.abs(y)-c, -.05, .03))
+    t -= .060*y*y*sstep(x, 3.70, 4.20)                  # the boot-lid lip is a gentle arch, not a straight edge
     return t
 
-def dish(ay, z):
-    """number-plate hollow in the boot lid"""
-    w = .47-.25*sstep(.86-z, .0, .24)
-    return T.get('dish', .014)*(1-sstep(ay, w-.14, w+.05))*sstep(z, .665, .72)*(1-sstep(z, .885, .925))
 def field(x, y, z):
     ay = np.abs(y)
     b = smax(ay-side(x, z), z-top(x, y), .085)
     zh = np.clip((z-.55)/.3, 0, 1.4)
-    nose = NOSEX(z)+(T['na']+T['nb']*zh)*(ay/.8)**T['np']-x
+    nose = NOSEX(z)+(T['na']+T['nb']*zh)*(ay/.8)**(T['np']+T.get('nq', 0.)*zh)-x
     zt = np.clip((z-.60)/.4, 0, 1.3)
-    tail = x-(TAILX(z)-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp']-dish(ay, z))
+    tail = x-(TAILX(z)-(T['ta']+T['tb']*zt)*(ay/.8)**T['tp'])
     b = smax(b, nose, T['fk']-(T['fk']-.06)*sstep(z, .66, .80))
     b = smax(b, smax(ay-side(x, z), tail, T['tk']), .024)      # crisp boot-lid lip, generously rounded body corner
     b = smax(b, BOT(x)-z, .05-.036*sstep(x, 3.6, 4.0))
@@ -287,3 +284,4 @@ def load_fit():
         for k, d in j['curves'].items(): CURVES[k].set(d)
         fair_all()
 load_fit()
+T.update({'na': 0.1756, 'nb': 0.1517, 'np': 2.0788, 'fk': 0.2377, 'nq': 0.8372})          # nose plan shape, solved separately

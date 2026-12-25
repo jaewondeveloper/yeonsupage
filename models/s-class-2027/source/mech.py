@@ -41,7 +41,7 @@ def frame():
     add('Frame/front_rail', beam(smooth([(-.66,.47,.50),(.20,.47,.50),(.52,.45,.40),(.74,.42,.255),(1.10,.42,.235)], 30, 3), .07, .11), f, True)
     add('Frame/front_crash_box', merge([beam([(-.755,.47,.50),(-.72,.47,.50),(-.69,.47,.50),(-.665,.47,.50)], [.085,.075,.085,.075], [.125,.115,.125,.115]), box([-.662,.47,.50], [.005,.06,.08], .004)]), 'alu', True)
     y = np.linspace(-.60, .60, 30); add_x = nose_x(np.abs(y), 0*y+.50)
-    mid('Frame/front_bumper_beam', beam(np.stack([np.maximum(add_x+.085, -.80), y, 0*y+.50], 1), .045, .10), 'alu')
+    mid('Frame/front_bumper_beam', beam(np.stack([np.maximum(add_x+.105, -.775), y, 0*y+.50], 1), .045, .10), 'alu')
     add('Frame/upper_apron', beam(smooth([(-.62,.60,.62),(-.35,.65,.745),(.10,.69,.825),(.60,.74,.875)], 24), .05, .06), f, True)
     add('Frame/strut_tower', merge([turned([.02,.60,.60], [.02,.60,.90], [(.115,0),(.105,.18),(.098,.245),(.085,.262),(.030,.266),(.028,.255)], 40)]+[hexbolt([.02+.060*np.cos(a),.60+.060*np.sin(a),.865], [0,0,1]) for a in np.arange(3)*2.094+.5]), 'alu', True)
     mid('Frame/radiator_support', merge([beam([(-.56,-.56,.715),(-.61,-.3,.745),(-.61,.3,.745),(-.56,.56,.715)], .045, .035), beam([(-.60,-.50,.225),(-.60,0,.225),(-.60,.50,.225)], .05, .04)]+[beam([(-.60,s*.42,.24),(-.61,s*.42,.50),(-.61,s*.42,.76)], .035, .03, up=(1,0,0)) for s in (-1,1)]), f)
@@ -191,3 +191,5 @@ def trunk():
 
 def build():
     frame(); engine(); bay(); driveline(); suspension(); exhaust(); trunk()
+    for n, (m, _) in K.P.items():
+        if n.startswith('Cooling/') and 'intercooler' not in n: m.v = m.v+A(.050, 0, 0)          # clear of the grille insert

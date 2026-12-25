@@ -1,6 +1,6 @@
 # S-Class (2026 facelift / model year 2027, long wheelbase) – 3D model
 
-`s-class-2027.glb` – web-ready glTF 2.0, Draco compressed, 478 separate parts. Not wired into any page yet.
+`s-class-2027.glb` – web-ready glTF 2.0, Draco compressed, 487 separate parts. Not wired into any page yet.
 
 - Units are metres; ground at y = 0; the nose points to -X; front axle at the origin.
 - Assemblies (node names): DoorFront/DoorRear `_L/_R`, Hood, Trunk, Fender, BumperFront, BumperRear, Grille, Headlight, Taillight, Windscreen, RearScreen, Roof, Body, Frame, Engine, EngineBay, Cooling, Driveline, Suspension, Exhaust, Underbody, Interior, Trunk_Compartment, Wheels.
