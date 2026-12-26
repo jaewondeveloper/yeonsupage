@@ -24,6 +24,7 @@ Published 4,475 x 1,753 x 1,407 mm and 145 mm ground clearance. The 2,667 mm whe
 - `source/mech.py` wheels, structure, battery, drive unit, suspension. Hidden mechanical parts are representative, not measured.
 - `source/textures.py` draws every texture from scratch (leather, carpet, cloth, plastic grain, metallic paint, the picture on the screen); they are inside the GLB, mapped at true size.
 - `source/export_doors.py car.blend doors.glb doors.blend` writes a file with one looping clip, doors open and close, without Draco so that any viewer plays it. `source/thin.mjs` reduces hidden parts and leaves painted panels exact.
+- `cybercab_roblox.glb` + `CybercabDoors.lua` for Roblox Studio: about 290,000 triangles in 100 meshes, the largest 9,500, because Studio crushes any mesh above 20,000. Import with Scale Unit = Meter, put the script inside the model, press E at a door or the boot. Written by `source/roblox.mjs`; hidden mechanics are left out.
 - `python source/build.py .012 cybercab.blend`, then `python source/export_glb.py cybercab.blend out.glb` (needs `bpy` 4.5, `scipy`, `scikit-image`).
 
 The reference photographs are not included. Tesla and Cybercab are trademarks of Tesla, Inc.; this is an unofficial fan model.
