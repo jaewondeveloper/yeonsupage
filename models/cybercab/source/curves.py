@@ -11,7 +11,7 @@ def bez(path, n=24):
 def smooth(pts, n=160, closed=False):
     """one flowing curve through hand-picked points"""
     from scipy.interpolate import splprep, splev
-    p = np.array(pts, float); p = np.vstack([p, p[:1]]) if closed else p; k, _ = splprep(p.T, s=len(p)*.16, per=closed, k=min(3, len(p)-1)); return np.array(splev(np.linspace(0, 1, n), k)).T
+    p = np.array(pts, float); p = np.vstack([p, p[:1]]) if closed else p; k, _ = splprep(p.T, s=len(p)*(.16 if p.shape[1] == 2 else 2e-6), per=closed, k=min(3, len(p)-1)); return np.array(splev(np.linspace(0, 1, n), k)).T
 BELT = [(652,886.5),(700,898),(760,909),(817,916.5),(900,924.5),(1000,933.5),(1100,943),(1200,952.5),(1296,962)]
 CANT = [(1296,962),(1270,938),(1240,914),(1200,886.5),(1150,857.5),(1100,836),(1050,823),(1000,818.6),(950,819.8),(900,824.3),(838,832.5),(780,841.5),(718,851),(632,867)]
 WINDOW = np.vstack([bez([(632,867), ((638,882), (652,886.5))]), smooth(BELT)[1:], smooth(CANT)[1:-1]])          # side glass, view "side"
