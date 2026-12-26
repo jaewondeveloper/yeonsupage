@@ -5,7 +5,7 @@ WB, RF, RR = 2.667, .352, .381
 FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fit.json')
 # curve name: (knots, hand-drawn start values)
 C0 = dict(
- hood=([-.85,-.55,-.15,.35], [.555,.738,.872,.908]), fw=([-.55,-.10,.40], [.836,.888,.876]), fp=([-.6,.3], [7.,9.]), fq=([-.6,.3], [5.5,6.]),
+ hood=([-.85,-.55,-.15,.35], [.555,.738,.872,.908]), fw=([-.55,-.10,.40], [.836,.888,.876]), fp=([-.6,.3], [7.5,7.5]), fq=([-.6,.3], [5.5,5.]),
  roof=([.15,.50,.90,1.30,1.80,2.50,3.55], [.86,1.065,1.28,1.38,1.385,1.250,.872]), roofc=([.4,2.0,3.5], [.030,.062,.050]),
  cy=([.3,2.2,2.9,3.45], [.848,.844,.834,.738]), upa=([.4,2.4,3.3], [.03,.025,.0]),
  lo=([.3,3.4], [.848,.828]), lob=([.3,3.3], [.30,.30]), shc=([.4,2.2,3.4], [.60,.96,1.50]),
@@ -62,4 +62,7 @@ def body_mesh(res):
     for _ in range(4): g = grad(v); v -= g*(field(*v.T)/np.maximum((g**2).sum(1), .05))[:, None]
     m = kit.Mesh(v, nrm(v), f); a, b, c = (v[f[:, i]] for i in range(3)); fn = np.cross(b-a, c-a)
     if (fn*m.n[f[:, 0]]).sum() < 0: m.f = f[:, ::-1]
-    r = m.split(-v[:, 1])[0]; e = np.abs(r.v[:, 1]) < .16*res; r.v[e, 1] = 0; r.n[e, 1] = 0; r.n /= np.linalg.norm(r.n, axis=1)[:, None]; return r
+    r = m.split(-v[:, 1])[0]; e = np.abs(r.v[:, 1]) < .16*res; r.v[e, 1] = 0; r.n[e, 1] = 0; r.n /= np.linalg.norm(r.n, axis=1)[:, None]
+    from scipy.spatial import cKDTree; j = np.arange(len(r.v)); c = np.nonzero(e)[0]                                            # centreline points that all but coincide become one, so no sliver faces remain
+    for p, q in sorted(cKDTree(r.v[c]).query_pairs(.30*res)): j[c[q]] = j[c[p]]
+    f = j[r.f]; return kit.Mesh(r.v, r.n, f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]).compact()

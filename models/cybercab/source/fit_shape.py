@@ -16,7 +16,7 @@ def main(n=40):
     P = np.array([S[k] for k in OFF]+E+[[S['roof'][0], 0, 1.405], S['cowl']]); off = np.r_[list(OFF.values()), 0, 0, 0, 0, 0, 0]; G = []
     for v, px in SIL.items():
         o, d = cams.rays(v, Q[v], np.array(px, float)); d = d*[1, cams.SIDE[v], 1]; o = o*[1, cams.SIDE[v], 1]; c = np.array([1.35, 0, .7])@np.eye(3)-o; t0 = np.linalg.norm(c); t = np.linspace(max(t0-2.8, .5), t0+2.8, 260); G.append(o+d[:, None]*t[None, :, None])
-    G = np.concatenate(G); LOCK = ('roofc', 'tail', 'tailk', 'cy', 'upa', 'lob', 'shc', 'glg')                                  # door, shoulder and glass lean are set by hand: straight, never bent to chase a stray point
+    G = np.concatenate(G); LOCK = ('fp', 'fq', 'nosek', 'roofc', 'tail', 'tailk', 'cy', 'upa', 'lob', 'shc', 'glg')                                  # door, shoulder and glass lean are set by hand: straight, never bent to chase a stray point
     w = {k: (.0008 if k in LOCK else .006 if k in ('hood', 'lo', 'fw') else .5 if k in ('fp', 'fq') else .03 if k == 'nosek' else .007 if k == 'nose' else .03) for k in K}; W = np.concatenate([np.full(l, w[k]) for k, l in zip(K, ln)]); x0 = pk(X0)
     wp = np.array([.003 if k in ('win_f', 'win_r', 'glass_t', 'glass_b', 'door_rt', 'ws_b', 'hatch_w') else .006 for k in OFF]+[.006]*(len(P)-len(OFF)))
     def smooth(e): return np.concatenate([np.diff(a, 2)/w[k]*1.6 for k, a in un(e).items() if len(a) > 2])

@@ -6,8 +6,14 @@ from scipy.spatial import cKDTree
 import shape as SH
 from shape import WB, RF, RR, sstep, nrm, field
 Q = cams.load(); P = {}
+def tidy(m, frac=.02):
+    """drop crumbs: loose slivers a cut may leave beside a panel"""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    _, w = np.unique(np.round(m.v, 6), axis=0, return_inverse=True); f = w.ravel()[m.f]; n = f.max()+1; _, l = connected_components(coo_matrix((np.ones(2*len(f)), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (n, n)), False)
+    p = m.v[m.f]; A = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1); c = l[f[:, 0]]; T = np.bincount(c, A); return Mesh(m.v, m.n, m.f[T[c] > frac*T.max()]).compact()
 def add(n, m, mt, sides=False):
     if m is None or not len(m.f): print('EMPTY', n); return
+    if mt == 'paint' and 'blade' not in n: m = tidy(m)
     if sides: P[n+'_R'] = (m, mt); P[n+'_L'] = (m.mirror(), mt)
     else: P[n] = (m.both(), mt)
 def raw(n, m, mt): P[n] = (m, mt)
@@ -97,14 +103,14 @@ def build(res=.012):
     y = np.linspace(0, .676, 90); zz = ze(y)+.0075; x = SH.tail_x(y, zz); lb = np.stack([x-.002, y, zz], 1); add('Hatch/light_bar', tube(lb, .0052, 8, squash=(1, .8)), 'light_red'); add('Hatch/light_channel', tube(lb-[.006, 0, 0], .0085, 8), 'tail_dark')
     # ---- nose
     fx = lambda f: (lambda x, y, z: np.where(x < .2, f(x, y, z), 9)); BAR = np.vstack([CV.BAR_T, [(760, 409.4), (760, 413.9)], CV.BAR_B[::-1]]); bar = cut(fx(reg('front', BAR)), .0010); add('Lightbar/cover', bar.panel(.004, .0006), 'lamp_glass')
-    bed = merge([bar.moved(-.034), wall(bar.moved(-.004), .030)]); add('Lightbar/housing', bed, 'lamp_dark')
+    bi = bar.split(fx(reg('front', BAR))(*bar.v.T)+.0025)[0]; bed = merge([bi.moved(-.034), wall(bi.moved(-.003), .031)]); add('Lightbar/housing', bed, 'lamp_dark')
     tb = lambda u, t: np.interp(u, *CV.BAR_T.T)*(1-t)+np.interp(u, *CV.BAR_B.T)*t                                      # t = 0 upper edge, 1 lower edge
     u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, tb(u_, .13+.30*np.clip((u_-470)/45, 0, 1))], 1)); add('Lightbar/light_guide', tube(gl_-nrm(gl_)*.006, .0024, 10), 'light_white')          # daytime line hugging the upper edge
     for i, u in enumerate((455.6, 459.0, 462.4, 465.8, 469.2, 475.0)):
         k = 1.35 if i == 5 else 1.; p, q = hit('front', [(u, tb(u, .60)), (u+1, tb(u+1, .60))]); n = nrm(p)[0]; t = (q-p)/np.linalg.norm(q-p); up = np.cross(n, t); up *= np.sign(up[2])
         add(f'Lightbar/bezel_{i+1}', place(rbox([0, 0, 0], [.0088*k, .0076*k, .006], .0012, 3), p-n*.020, n, up), 'gloss_black', True); add(f'Lightbar/led_{i+1}', place(rbox([0, 0, 0], [.0060*k, .0052*k, .0012], .0009, 3), p-n*.0136, n, up), 'light_white', True)
     gr = [*CV.GRILLE[:2], (720, 456.6), (720, 474.5), *CV.GRILLE[2:]]; grille = cut(fx(reg('front', gr)), .0012); add('BumperFront/grille_back', merge([grille.moved(-.050), wall(grille.moved(-.001), .049)]), 'grille_black')
-    low = [*CV.BUMP_LOW, (720, 456.6), (720, 540), (380, 540), (380, 457)]; lo = cut(lambda x, y, z: np.where(x < -.05, fx(reg('front', low))(x, y, z), 9), .0010); add('BumperFront/lower', lo.panel(.012, .0014), 'trim_black')
+    low = [*CV.BUMP_LOW, (720, 456.6), (720, 540), (380, 540), (380, 457)]; lo = cut(lambda x, y, z: np.where(x < -.05, fx(reg('front', low, False))(x, y, z), 9), .0010); add('BumperFront/lower', lo.panel(.012, .0014), 'trim_black')
     for i, t in enumerate((.18, .40, .62, .84)):
         a = np.array([(484-6*t, 455+13*t), (520, 456+15.5*t), (600, 456.6+17.9*t)]); p = path('front', a, 50); p = p-nrm(p)*.014; add(f'BumperFront/grille_slat_{i+1}', tube(p, .0034, 6, squash=(2.4, .8)), 'trim_black')
     for i, u in enumerate((500, 518, 536, 554, 572, 590)): p = path('front', [(u, 456.8), (u, 473)], 10); add(f'BumperFront/grille_rib_{i+1}', tube(p-nrm(p)*.022, .0026, 6), 'grille_black')
