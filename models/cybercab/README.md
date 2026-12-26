@@ -22,6 +22,8 @@ Published 4,475 x 1,753 x 1,407 mm and 145 mm ground clearance. The 2,667 mm whe
 - `source/opening.py` door and boot frames with seals, inner door and hatch shells, hinges, struts and the cabin lining. Hinge lines and opening angles are solved from press photographs of the open car. `source/check_open.py` swings door and hatch and lists anything they touch.
 - `source/cabin.py` seats, armrest, belts, dashboard, 21-inch screen, overhead console and the ribbed luggage tub, which is closed off from the cabin. Sizes come from five cabin and boot pictures solved the same way as the outside.
 - `source/mech.py` wheels, structure, battery, drive unit, suspension. Hidden mechanical parts are representative, not measured.
+- `source/textures.py` draws every texture from scratch (leather, carpet, cloth, plastic grain, metallic paint, the picture on the screen); they are inside the GLB, mapped at true size.
+- `source/export_doors.py car.blend doors.glb doors.blend` writes a file with one looping clip, doors open and close, without Draco so that any viewer plays it. `source/thin.mjs` reduces hidden parts and leaves painted panels exact.
 - `python source/build.py .012 cybercab.blend`, then `python source/export_glb.py cybercab.blend out.glb` (needs `bpy` 4.5, `scipy`, `scikit-image`).
 
 The reference photographs are not included. Tesla and Cybercab are trademarks of Tesla, Inc.; this is an unofficial fan model.

@@ -88,7 +88,14 @@ def build(add, raw, res):
     pk, wd = sdpoly_(chaikin(hollow, 3)), sdpoly_(chaikin(chaikin(wedge, 1, .14), 2))
     de = lambda v, s: D0+.018*sstep(s, .022, .075)+.012*sstep(v[:, 2]-beltz(v[:, 0]), -.085, -.045)*sstep(s, .010, .030)-.026*sstep(-pk(v), 0, .022)*sstep(s, .02, .05)+.007*sstep(pk(v), 0, .02)*sstep(.62-v[:, 2], 0, .10)*sstep(s, .03, .07); dd = lambda v, s: np.minimum(np.minimum(de(v, s), roomy(v)), early(v))
     c, s = inner(subdiv(S), K, .0150, lambda v, s: np.stack([0*s, -dd(v, s), 0*s], 1)); add('Door/card', c, 'interior_dark', True); T = cKDTree(c.v[:, [0, 2]]); ys = lambda x, z: c.v[T.query([x, z])[1], 1]
-    a_ = subdiv(c.split(wd(c.v))[0]); t = np.clip(-wd(a_.v)/.016, 0, 1); a_.v[:, 1] -= .004+(.062+.010*sstep(a_.v[:, 2], .46, .60))*np.sqrt(1-(1-t)**2); add('Door/armrest', renorm(a_), 'leather', True)
+    # armrest: outline swept outwards with a rounded shoulder, flat face
+    w0 = chaikin(chaikin(wedge, 1, .14), 3); w0 = resample(np.vstack([w0, w0[:1]]), 161)[:-1]; g_ = np.roll(w0, -1, 0)-np.roll(w0, 1, 0); nn = np.stack([g_[:, 1], -g_[:, 0]], 1); nn /= np.linalg.norm(nn, axis=1)[:, None]; nn *= np.sign((nn*(w0.mean(0)-w0)).sum()); mid = np.stack([np.clip(w0[:, 0], 1.02, 1.55), np.interp(np.clip(w0[:, 0], 1.02, 1.55), [1.02, 1.55], [.545, .530])], 1)
+    base = gaussian_filter1d(np.array([ys(x, z) for x, z in w0]), 4, mode='wrap'); r = .013; face = lambda q: np.interp(q[:, 0], [.95, 1.65], [base.mean()-.064, base.mean()-.066])-.008*sstep(q[:, 1], .47, .61); R0 = []
+    for t in np.linspace(0, np.pi/2, 8): q = w0+nn*r*(1-np.cos(t)); R0.append(np.stack([q[:, 0], face(q)+r*(1-np.sin(t)), q[:, 1]], 1))
+    q0 = w0+nn*r
+    for k in (.35, .7, 1.): q = q0+(mid-q0)*k; R0.append(np.stack([q[:, 0], face(q), q[:, 1]], 1))
+    R0 = [np.stack([w0[:, 0], base+.010, w0[:, 1]], 1)]+R0; a_ = grid(np.stack(R0), False, True); a_ = a_ if a_.n[:, 1].mean() < 0 else a_.flip(); add('Door/armrest', a_, 'leather', True)
+    q = w0+nn*.0065; add('Door/armrest_stitch', tube(np.stack([q[:, 0], face(q)+.0022, q[:, 1]], 1), .0011, 5, True), 'stitch', True)
     x_ = np.linspace(.60, 1.785, 60); z_ = beltz(x_); yo = np.interp(x_, *(lambda b_: (b_[:, 0], b_[:, 1]))(K.p[(np.abs(K.p[:, 2]-beltz(K.p[:, 0])) < .012)][np.argsort(K.p[(np.abs(K.p[:, 2]-beltz(K.p[:, 0])) < .012)][:, 0])])); add('Door/belt_seal', tube(np.stack([x_, yo-.0125, z_+.0015], 1), .0075, 8, squash=(1.1, .9)), 'rubber', True)
     y = ys(1.03, .600)-.052; add('Door/open_button', place(rbox([0, 0, 0], [.018, .010, .003], .003, 3), [1.045, y, .6035], [-.10, -.45, .90], up=(1, 0, 0)), 'black_plastic', True); tr = np.array([[-.004, -.0035, 0], [.004, -.0035, 0], [0, .0040, 0]]); add('Door/open_mark', place(merge([tube(tr[[i, (i+1) % 3]], .0005, 5) for i in range(3)]), [1.045, y-.0014, .6064], [-.10, -.45, .90], up=(1, 0, 0)), 'lamp_white', True)
     k = np.linalg.norm(K.p-st, axis=1).argmin(); add('Door/latch', merge([place(rbox([0, 0, 0], [.012, .036, .0025], .0012, 3), K.at(.0075, .046)[k], -K.a[k]), place(rbox([0, 0, 0], [.0055, .016, .0032], .001, 2), K.at(.0075, .046)[k], -K.a[k])]), 'steel', True)
@@ -128,9 +135,14 @@ def build(add, raw, res):
     m = iso(cav, ((.20, 2.12), (-.004, .90), (.20, 1.40)), max(res*1.3, .012)); m = m.split(-m.v[:, 1])[0]; m = Mesh(m.v, -m.n, m.f[:, ::-1])
     way = lambda v: np.hypot(v[:, 0]-c0[0], v[:, 2]-c0[1])-rad(np.arctan2(v[:, 2]-c0[1], v[:, 0]-c0[0])); m = m.split(np.maximum.reduce([way(m.v)-.030, .45-np.abs(m.v[:, 1])]))[1]          # opened where doors and windscreen are
     d = SH.field(*m.v.T); m = m.split(np.maximum.reduce([REG['screen'](*(m.v-nrm(m.v)*d[:, None]).T)+.004, -.20-d, .50-m.v[:, 2]]))[1]; head, cab = m.split(beltz(m.v[:, 0])+.012-m.v[:, 2]); flo, cab = cab.split(cab.v[:, 2]-.262)
-    # windscreen pillar trim: from the edge of the glass to the doorway
-    x_ = np.linspace(.42, 1.10, 60); w_ = np.stack([x_, REG['ye'](x_)+.004, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.012; t_ = np.interp(x_, [.42, .62, .80, .95, 1.10], [-.02, .30, .66, 1.05, 1.42]); rr = rad(t_)-.004; lx, lz = c0[0]-rr*np.cos(t_), c0[1]+rr*np.sin(t_)
-    rr = rad(np.pi-t_)-.004; lx, lz = c0[0]-rr*np.cos(t_), c0[1]+rr*np.sin(t_); l_ = np.stack([lx, deep(lz)-.028, lz], 1); in_ = np.array([.25, -.72, -.35]); pr_ = np.stack([w_+(l_-w_)*s+in_*h for s, h in ((0, 0), (.02, .006), (.12, .018), (.35, .030), (.62, .030), (.85, .018), (1, 0))]); pt = grid(pr_); pt = pt if pt.n[:, 1].mean() < 0 else pt.flip(); add('Interior/pillar_trim', pt, 'headliner', True)
+    # light trim: a band round the doorway and the windscreen pillar growing out of it
+    def rim_(t, o, dy): r = rad(t)+o; x, z = c0[0]+r*np.cos(t), c0[1]+r*np.sin(t); return np.stack([x, deep(z)+dy, z], 1)
+    edge = ((.045, -.054), (.024, -.052), (.008, -.046), (-.0015, -.034), (-.0045, -.018), (-.0035, -.004)); tb = np.linspace(-.02, np.pi-1.44, 150); tb = tb[rim_(tb, 0, 0)[:, 2] > np.where(tb < 1.4, 1.135, .865)]
+    bd = grid(np.stack([rim_(tb, o, d) for o, d in ((.084, -.020), (.080, -.044), (.066, -.052))+edge])); bd = bd if bd.n[:, 1].mean() < 0 else bd.flip(); add('Interior/door_surround', bd, 'pillar', True)
+    x_ = np.linspace(.405, 1.120, 110); w_ = np.stack([x_, REG['ye'](x_)+.002, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.011; t_ = np.pi-np.interp(x_, [.405, .52, .66, .80, .95, 1.120], [.085, .22, .42, .68, 1.02, 1.44]); l_ = rim_(t_, .062, -.0525); in_ = np.stack([.25+0*x_, -.75+0*x_, -.35+0*x_], 1); q = l_-w_
+    pt = grid(np.stack([w_+q*s_+in_*h for s_, h in ((0, .0), (0, .005), (.015, .0085), (.06, .013), (.18, .020), (.38, .024), (.60, .020), (.80, .011), (1, 0))]+[rim_(t_, o, d) for o, d in edge])); pt = pt if pt.n[:, 1].mean() < 0 else pt.flip(); add('Interior/pillar_trim', pt, 'pillar', True)          # one surface from the glass round to the door seal
+    sl = w_+in_*.004; add('Interior/pillar_seal', tube(sl, .0030, 6), 'rubber', True)
+    qb = M0.split(REG['quarter'](*M0.v.T)+.004)[0]; add('Body/quarter_backing', qb.moved(-.016), 'liner', True); add('Body/hinge_cover', B([.470, .640, .835], [.095, .004, .070], .003, 3), 'black_plastic', True)          # nothing shows through the fixed rear glass or behind the hinge
     add('Interior/headliner', head, 'headliner'); add('Interior/floor', flo, 'carpet'); add('Interior/side_trim', cab, 'interior_dark')
 def CV_smooth(p, n): import curves; return curves.smooth(np.array(p, float), n)
 def aim(deg):

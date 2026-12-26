@@ -13,7 +13,7 @@ def pad(path, a, b, e=.035, n=4.5, m=56, seams=(), crown=.06, y0=0., N=72):
     for d0, dep, bow in seams: g += dep*np.exp(-((s[:, None]-d0-bow*u*u)/.0045)**2)
     y = (A-e*(1-q)*.8)[:, None]*u; h = Bt[:, None]*q[:, None]*w; h -= np.sign(h)*np.minimum(g, .6*np.abs(h)); nx, nz = -t[:, 1], t[:, 0]
     v = np.stack([c[:, :1]+nx[:, None]*h, y0+y, c[:, 1:]+nz[:, None]*h], 2); g_ = grid(v, False, True); r = np.repeat(np.stack([c[:, 0], 0*s+y0, c[:, 1]], 1), m, 0); return g_ if (g_.n*(g_.v-r)).sum() > 0 else g_.flip()
-def beam(pr, n=49, bow=0., end=.018, y=None):
+def beam(pr, n=73, bow=0., end=.018, y=None):
     """long moulding across the car: closed side profile of (x, z, half width) with softly rounded ends"""
     from mech import crease
     p = np.array(pr, float); t = np.sin(np.linspace(-1, 1, n)*np.pi/2); r = end*np.abs(t)**24; c = p[:, :2].mean(0); Y = (lambda w: w*t) if y is None else (lambda w: (y[0]+y[1]+(y[1]-y[0])*t)/2)
@@ -40,32 +40,30 @@ def build(add, raw):
     raw('Interior/console', B([1.395, 0, .383], [.215, .074, .066], .014, 4), 'black_plastic')
     cup = lathe([(.034, -.050), (.034, 0), (.0375, .002), (.0385, 0), (.0385, -.050)], 40); cup = Mesh(cup.v[:, [0, 2, 1]], cup.n[:, [0, 2, 1]], cup.f[:, ::-1]); raw('Interior/cupholders', merge([Mesh(cup.v+[x, 0, .4505], cup.n, cup.f) for x in (1.235, 1.325)]), 'dash_trim')
     # ================ dashboard: thin layers with a slot vent and a bright strip
-    raw('Interior/dash_top', beam([(.36, .872, .585), (.42, .892, .590), (.60, .915, .600), (.74, .9205, .606), (.790, .9165, .610), (.8125, .904, .614), (.806, .8895, .612), (.72, .884, .600), (.42, .848, .585)]), 'dash_top')
-    raw('Interior/dash_vent', beam([(.68, .8885, .55), (.788, .8875, .55), (.788, .866, .55), (.68, .862, .55)]), 'grille_black')
-    raw('Interior/dash_body', beam([(.36, .858, .600), (.72, .864, .615), (.797, .8685, .622), (.853, .8605, .640), (.8725, .8485, .655), (.8715, .830, .655), (.852, .8195, .650), (.36, .790, .600)]), 'dash_top')
-    raw('Interior/dash_strip', beam([(.795, .8712, .528), (.850, .8637, .528), (.8535, .8605, .528), (.795, .8675, .528)], end=.004), 'dash_trim')
-    raw('Interior/dash_gap', beam([(.58, .824, .625), (.838, .824, .640), (.838, .806, .640), (.58, .800, .625)]), 'grille_black')
-    raw('Interior/dash_lower', beam([(.52, .806, .610), (.848, .8135, .640), (.8665, .8065, .648), (.8675, .787, .648), (.848, .7765, .642), (.52, .760, .610)]), 'dash_top')
-    raw('Interior/dash_knee', beam([(.52, .780, .600), (.836, .7805, .628), (.806, .735, .618), (.735, .682, .606), (.58, .640, .590)]), 'fabric')
-    add('Interior/dash_end', beam([(.66, .905, 1), (.790, .9080, 1), (.8120, .9035, 1), (.8420, .8800, 1), (.8560, .8610, 1), (.840, .850, 1), (.66, .850, 1)], n=13, end=.006, y=(.532, .618)), 'dash_top', True)
+    A = [(.36, .862, .585), (.42, .893, .590), (.60, .9155, .600), (.74, .9205, .606), (.780, .9185, .609), (.8005, .9130, .612), (.8125, .9040, .614), (.8120, .8945, .614), (.8040, .8890, .613), (.735, .8850, .610), (.735, .8660, .612), (.797, .8690, .622), (.838, .8640, .632), (.858, .8585, .643), (.8695, .8500, .653), (.8730, .8405, .656), (.8690, .8300, .656), (.853, .8205, .651), (.36, .790, .600)]
+    Bf = [None]*7+[(.8215, .8955), (.8290, .8890), (.8365, .8820), (.8430, .8755), (.8490, .8695), (.8545, .8635), (.8620, .8565)]+[None]*5; Bf = [(a[0], a[1]) if b is None else b for a, b in zip(A, Bf)]          # beyond the ends of the slot the shell closes over it
+    t = np.unique(np.r_[np.linspace(-1, 1, 61), s_ := np.linspace(.80, .92, 14), -s_, (z_ := .935+.065*np.sin(np.linspace(0, 1, 16)*np.pi/2)), -z_]); k = sstep(np.abs(t)*.625, .512, .552); e = np.clip((np.abs(t)-.935)/.065, 0, 1); e = 1-np.sqrt(1-np.minimum(e, .999)**2)
+    P0 = np.array([a[:2] for a in A]); P1 = np.array(Bf); pr = P0[:, None]*(1-k)[None, :, None]+P1[:, None]*k[None, :, None]; ctr = np.array([.66, .862]); pr = pr+(ctr-pr)*(e*np.array([.62, .80])[:, None]).T[None]; v = np.stack([pr[..., 0]-.030*(np.abs(t)**3)[None], np.array([a[2] for a in A])[:, None]*t[None], pr[..., 1]], 2).transpose(1, 0, 2)
+    m = grid(v, False, True); m = m if (m.n*(m.v-np.repeat(v.mean(1), len(A), 0))).sum() > 0 else m.flip(); caps = []
+    for a, sg in ((0, -1), (-1, 1)): q = np.vstack([v[a], v[a].mean(0)]); f = flat(q, [[i, (i+1) % len(A), len(A)] for i in range(len(A))]); caps.append(f if (f.n[:, 1]*sg).sum() > 0 else f.flip())
+    raw('Interior/dash_shell', crease(merge([m]+caps), 70), 'dash_light')
+    raw('Interior/dash_vent', beam([(.70, .8880, .53), (.752, .8880, .53), (.752, .8640, .53), (.70, .8620, .53)]), 'grille_black'); raw('Interior/dash_vanes', merge([B([.757, y, .8755], [.010, .0011, .0085], .0005, 2) for y in np.linspace(-.505, .505, 45)]), 'black_plastic')
+    raw('Interior/dash_strip', beam([(.766, .8715, .510), (.800, .8712, .512), (.838, .8662, .516), (.8545, .8612, .518), (.8535, .8590, .518), (.766, .8680, .510)], end=.004, bow=.020), 'dash_trim')
+    raw('Interior/dash_gap', beam([(.58, .824, .615), (.836, .824, .632), (.836, .806, .632), (.58, .800, .615)], bow=.030), 'grille_black')
+    raw('Interior/dash_lower', beam([(.52, .806, .600), (.800, .8130, .632), (.846, .8135, .638), (.8600, .8100, .644), (.8660, .8030, .647), (.8665, .7935, .647), (.8620, .7850, .645), (.848, .7785, .640), (.52, .760, .600)], bow=.030, end=.030), 'dash_top')
+    raw('Interior/dash_knee', beam([(.52, .780, .595), (.830, .7805, .622), (.800, .735, .612), (.735, .682, .600), (.58, .640, .585)], bow=.030), 'fabric')
     q = np.linspace(-.55, .55, 40); raw('Interior/dash_speaker', tube(np.stack([.535-.05*(q/.55)**2, q, .908-.010*(q/.55)**2], 1), .022, 12, squash=(1.5, .75)), 'fabric')
     raw('Interior/screen_bracket', beam([(.64, .750, .125), (.846, .750, .138), (.812, .676, .100), (.66, .664, .096)], end=.004), 'interior_dark')
     # ================ 21 inch screen
     X0, Z0, TL = .888, .880, .140; at = lambda u, w, d=.0: np.array([X0+.0075+d-TL*w, u, Z0+w])
-    raw('Interior/screen_body', B([X0, 0, Z0], [.0070, .2288, .147], .0045, 4, -8), 'gloss_black'); raw('Interior/screen', B([X0+.0072, 0, Z0+.001], [.0006, .2225, .1405], .0005, 2, -8), 'screen')
+    raw('Interior/screen_body', B([X0, 0, Z0], [.0070, .2288, .147], .0045, 4, -8), 'gloss_black'); raw('Interior/screen', flat(np.array([at(u, w, .0004) for u, w in ((-.2225, -.1400), (.2225, -.1400), (.2225, .1412), (-.2225, .1412))]), [[0, 1, 2], [0, 2, 3]]), 'screen')
     raw('Interior/screen_stem', B([.835, 0, .805], [.045, .055, .030], .008, 3), 'interior_dark')
     raw('Interior/switch_bar', B([X0+.012, 0, .7265], [.012, .128, .0085], .004, 3), 'black_plastic'); raw('Interior/switch_icons', merge([B([X0+.0243, s*.022, .7275], [.0004, .0075, .0022], .0003, 2) for s in (-1, 1)]), 'light_white'); raw('Interior/usb_ports', merge([B([X0+.0240, s*.092, .7265], [.0006, .0060, .0016], .0004, 2) for s in (-1, 1)]), 'steel')
-    V = (.010, .078); lane = lambda x0, a, b, r=.0009: tube(np.array([at(V[0]+(x0-V[0])*(1-t), -.098+(V[1]+.098)*t, .0006) for t in (a, b)]), np.array([r*(1.25-a), r*(1.25-b)]), 6)          # driving picture in perspective: t runs from the lower edge to the horizon
-    dash = [(0, .10), (.18, .27), (.34, .42), (.48, .55), (.60, .65), (.70, .74), (.78, .81), (.84, .865), (.89, .91)]
-    raw('Interior/screen_road', merge([lane(x, 0, .95) for x in (-.040, -.046)]), 'screen_line'); raw('Interior/screen_lanes', merge([lane(x, a, b) for x in (-.170, .062) for a, b in dash]+[lane(-.300, .36, .95, .0007), lane(.165, 0, .95, .0007)]), 'light_white')
-    raw('Interior/screen_route', merge([lane(.008, .30, .93, .0042)]), 'ui_blue'); raw('Interior/screen_car', merge([B(at(.012, -.050, .001), [.0008, .0115, .0150], .0007, 2, -8), B(at(.011, -.034, .001), [.0008, .0085, .0080], .0007, 2, -8)]), 'paint')
-    raw('Interior/screen_map', merge([tube(np.array([at(.150+u, .060+w, .0006) for u, w in ((0, .046), (0, 0), (.022, .012), (.034, .050), (.052, .055))]), .0010, 6)]), 'ui_blue'); raw('Interior/screen_text', merge([B(at(-.176+w/2, z, .0002), [.0004, w/2, .0026 if i < 2 else .0014], .0003, 2, -8) for i, (w, z) in enumerate(((.052, .098), (.074, .088), (.030, .110)))]+[B(at(u, -.124, .0002), [.0004, w, .0017], .0003, 2, -8) for u, w in ((-.200, .011), (.012, .008), (.196, .010))]+[B(at(u, -.124, .0002), [.0004, .0022, .0022], .0003, 2, -8) for u in (-.150, .055, .080, .105, .130, .155)]), 'light_white')
-    for n, u, mt in (('green', -.110, 'ui_green'), ('red', -.085, 'ui_red'), ('pink', -.060, 'ui_red'), ('grey', -.035, 'dash_trim')): raw(f'Interior/screen_app_{n}', B(at(u, -.124, .0002), [.0005, .0050, .0050], .0004, 2, -8), mt)
     # ================ overhead: console with camera and lamp, two visors
     raw('Interior/overhead_console', pad([(1.370, 1.292), (1.200, 1.268), (1.075, 1.236), (.990, 1.206)], [.098, .106, .100, .078], [.018, .028, .030, .024], e=.026, n=4), 'headliner')
     raw('Interior/overhead_lamp', B([1.205, 0, 1.2385], [.014, .062, .003], .0028, 3, -12), 'lamp_white'); raw('Interior/stop_button', B([1.2035, 0, 1.2360], [.007, .018, .0022], .002, 2, -12), 'dash_trim'); raw('Interior/stop_mark', B([1.2030, 0, 1.2340], [.0028, .0050, .0006], .0004, 2, -12), 'reflector_red')
     raw('Interior/camera_panel', B([1.055, 0, 1.2045], [.022, .040, .0035], .003, 3, -20), 'gloss_black'); raw('Interior/cabin_camera', B([1.052, 0, 1.2015], [.0055, .0055, .0035], .0025, 3, -20), 'lens')
-    add('Interior/visor', pad([(1.268, 1.2660), (1.180, 1.2515), (1.092, 1.2230)], .188, .0068, e=.010, n=6, crown=0, y0=.302, N=30), 'headliner', True)
+    add('Interior/visor', pad([(1.268, 1.2660), (1.180, 1.2515), (1.092, 1.2230)], .188, .0068, e=.010, n=6, crown=0, y0=.302, N=30), 'headliner', True); add('Interior/visor_pin', merge([tube(np.array([[1.258, a, 1.2665-.016*(a-.1)], [1.258, b, 1.2665-.016*(b-.1)]]), .0045, 8) for a, b in ((.104, .122), (.482, .512))]), 'pillar', True)
 def boot(add, raw):
     """ribbed front wall, floor ribs and the split sill of the closed luggage tub"""
     from mech import B
