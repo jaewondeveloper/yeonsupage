@@ -116,7 +116,7 @@ def build(res=.012):
     tb = lambda u, t: np.interp(u, *CV.BAR_T.T)*(1-t)+np.interp(u, *CV.BAR_B.T)*t                                      # t = 0 upper edge, 1 lower edge
     u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, tb(u_, .13+.27*np.clip((u_-470)/45, 0, 1))], 1)); add('Lightbar/light_guide', tube(gl_-nrm(gl_)*.006, .0024, 10), 'light_white')          # daytime line hugging the upper edge
     for i, (u, w_) in enumerate(((541.5, 598.2), (551.5, 601.2), (561.5, 602.3), (572, 603.4), (583, 604.7), (596, 606.0))):          # lamp units, placed where the picture "low" shows them
-        k = (.62, 1.12, 1.12, 1.12, 1.12, 1.55)[i]; u = float(cams.project('front', Q['front'], hit('low', [(u, w_)]))[0, 0]); p, q = hit('front', [(u, tb(u, .54)), (u+1, tb(u+1, .54))]); n = nrm(p)[0]; t = (q-p)/np.linalg.norm(q-p); up = np.cross(n, t); up *= np.sign(up[2])
+        k = (.62, 1.12, 1.12, 1.12, 1.12, 1.55)[i]; u = float(cams.project('front', Q['front'], hit('low', [(u, w_)]))[0, 0]); p, q = hit('front', [(u, tb(u, .50)), (u+1, tb(u+1, .50))]); n = nrm(p)[0]; t = (q-p)/np.linalg.norm(q-p); up = np.cross(n, t); up *= np.sign(up[2])
         add(f'Lightbar/bezel_{i+1}', place(rbox([0, 0, 0], [.0074*k, .0066*k, .006], .0012, 3), p-n*.020, n, up), 'gloss_black', True); add(f'Lightbar/led_{i+1}', place(rbox([0, 0, 0], [.0050*k, .0044*k, .0012], .0009, 3), p-n*.0136, n, up), 'light_white', True)
     gr = [*CV.GRILLE[:2], (720, 456.6), (720, 478), *CV.GRILLE[2:]]; grille = cut(fx(reg('front', gr)), .0012); add('BumperFront/grille_back', merge([grille.moved(-.050), wall(grille.moved(-.001), .049)]), 'grille_black')
     low = [*CV.BUMP_LOW, (720, 456.6), (720, 540), (380, 540), (380, 457)]; lo = cut(lambda x, y, z: np.where(x < -.05, fx(reg('front', low, False))(x, y, z), 9), .0010); add('BumperFront/lower', lo.panel(.012, .0014), 'trim_black')
@@ -148,7 +148,7 @@ def build(res=.012):
     def lip(z, rear, xe, prof):
         X = outline(z, rear, xe); t = np.gradient(X, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; n = np.stack([-t[:, 1], t[:, 0]], 1); n *= np.sign((n*(X-[1.3, 0])).sum(1).mean()); u = np.linspace(0, 1, len(X)); k = 1-sstep(u, .22, .98); sink = .003*sstep(u, .80, 1.); pr = np.array(prof)
         m = grid(np.stack([np.stack([X[:, 0]+n[:, 0]*(a*(k if a > 0 else 1)-sink), X[:, 1]+n[:, 1]*(a*(k if a > 0 else 1)-sink), np.full(len(X), b)], 1) for a, b in pr], 1), False, True); c = np.repeat(np.stack([X[:, 0], X[:, 1], np.full(len(X), pr[:, 1].mean())], 1), len(pr), 0); return m if (m.n*(m.v-c)).sum() > 0 else m.flip()
-    add('BumperFront/splitter', lip(.216, 0, -.447, [(-.02, .254), (.006, .251), (.030, .242), (.050, .230), (.056, .221), (.051, .210), (.026, .192), (-.02, .174)]), 'trim_black')
+    add('BumperFront/splitter', lip(.216, 0, -.447, [(-.02, .254), (.006, .251), (.040, .243), (.072, .231), (.081, .221), (.074, .210), (.034, .192), (-.02, .174)]), 'trim_black')
     add('BumperRear/shelf', lip(.480, 1, 3.10, [(-.02, .502), (.016, .502), (.030, .497), (.032, .489), (.022, .480), (.002, .470), (-.02, .468)]), 'trim_black')
     rf = CV.REFL; R34 = lambda q: [(380+a/1.9565, 380+b/1.9565) for a, b in q]
     for n, q, mt in (('reflector', CV.REFL, 'reflector_red'), ('reverse_light', CV.REV, 'lens')):

@@ -11,7 +11,7 @@ C0 = dict(
  lo=([-.2,.5,3.4], [.880,.850,.828]), lob=([.3,3.3], [.30,.30]), shc=([-.5,.4,2.2,3.4], [.70,.60,.96,1.50]),
  glg=([.5,1.2,1.9,2.25,2.55,3.4], [.36,.38,.45,.70,1.05,1.60]),
  sw=([.30,.60,1.10], [.170,.080,.070]),
- nose=([.15,.21,.32,.48,.555,.62,.72], [-.822,-.836,-.848,-.860,-.863,-.863,-.861]), nosek=([.25,.62], [.52,.52]), nosec=([.25,.62], [.45,.45]),
+ nose=([.15,.25,.33,.40,.47,.527,.553,.578,.65], [-.794,-.823,-.8455,-.862,-.8745,-.8795,-.871,-.862,-.850]), nosek=([.25,.62], [.52,.52]), nosec=([.25,.62], [.45,.45]),
  tail=([.20,.45,.70,.90,1.0], [3.545]*5), tailk=([.3,.9], [.325,.325]))
 C = {}
 def setp(V):
@@ -30,7 +30,7 @@ def crease(x):
     u = np.maximum(np.asarray(x, float)-1.9, 0)/1.51; return Z0+SL*(x-1.9)+(.886-Z0-SL*1.51)*u**2.2
 def flank(x, z):
     """half width of the body side: sill, door and shoulder facets"""
-    c = crease(x); y = F['cy'](x); up = y+F['upa'](x)*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30); sh = y-F['shc'](x)*(z-c)
+    c = crease(x); y = F['cy'](x); up = y+F['upa'](x)*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30)-.95*np.maximum(.50-z, 0)**2*(1-sstep(x, .0, 1.6)); sh = y-F['shc'](x)*(z-c)
     return smin(smin(up, lo, .16), sh, .020+.045*(1-sstep(x, .6, 2.3))+.13*(1-sstep(x, -.15, .75)))
 def glass(x, z):
     """side glass plane, hinged on the belt line: it always starts exactly where the door ends"""
@@ -40,13 +40,15 @@ def top(x, y):
     a = np.abs(y); xs = x-F['sw'](x)*(a/.74)**2*(1-sstep(x, 1.0, 2.7)); return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
 def bonnet(x, y):
     """bonnet height, with the fold that runs from the windscreen down to the light bar"""
-    a = np.abs(y); e = a-(.452+.09*np.clip(x+.70, 0, .9)); return F['hood'](np.minimum(x, .35))-F['hoodc'](np.minimum(x, .35))*(a/.7)**2.4-.20*.004*np.logaddexp(0, e/.004)*(1-sstep(x, -.40, .20))+.32*sstep(x, .45, 1.6)
-def nose_x(y, z): return F['nose'](z)+F['nosek'](z)*np.abs(y)**2.5+F['nosec'](z)*np.abs(y)**6
+    a = np.abs(y); e = a-(.452+.09*np.clip(x+.70, 0, .9)); return F['hood'](np.minimum(x, .35))-F['hoodc'](np.minimum(x, .35))*(a/.7)**2.4-.20*.004*np.logaddexp(0, e/.004)*(1-.6*sstep(x, -.6, .5))+.32*sstep(x, .45, 1.6)
+def nose_x(y, z):
+    """front face: furthest forward just under the light bar, leaning back towards the grille; the ledge follows the bar as it rises at the corners"""
+    z = z-.115*.035*np.logaddexp(0, (np.abs(y)-.40)/.035)*sstep(z, .30, .50); w = sstep(np.abs(y), .25, .60); return (1-w)*F['nose'](z)+w*F['nose'](np.minimum(z, .515))+F['nosek'](z)*np.abs(y)**2.5+F['nosec'](z)*np.abs(y)**6
 def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)**2)*(x < .5)+.010*sstep(-x, .50, .75)
 def field(x, y, z):
-    a = np.abs(y); lower = smax((a-flank(x, z))*.92, (z-bonnet(x, y))*.9, .05+.10*(1-sstep(x, .0, .8)))          # one surface from the nose to the tail
-    cabin = smax(smin(lower, (a-glass(x, z))*.92, 3e-3+.027*sstep(F['shc'](x)-F['glg'](x), .0, .34)), (z-top(x, y))*.86, .030); f = smin(lower+.5*sstep(x, .5, 1.0), cabin, 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, nose_x(y, z)-x, .014); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
+    a = np.abs(y); lower = smax(smax((a-flank(x, z))*.92, (z-bonnet(x, y))*.9, .05+.10*(1-sstep(x, .0, .8))), nose_x(y, z)-x, .014+.096*sstep(a, .35, .75))          # one surface from the nose to the tail
+    cabin = smax(smin(lower, (a-glass(x, z))*.92, 3e-3+.027*sstep(F['shc'](x)-F['glg'](x), .0, .34)), (z-top(x, y))*.86, .030); f = smin(lower+.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
