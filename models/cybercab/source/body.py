@@ -86,7 +86,10 @@ def build(res=.012):
     good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array([.381, .735])                              # C0: windscreen base corner
     xc = lambda y: C0[0]-.181*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
     hh = good('front', CV.HEADER); hc = np.polyfit(np.abs(hh[:, 1])**2, hh[:, 0], 1); xh = lambda y: np.polyval(hc, np.abs(y)**2)      # its top edge
-    C1 = np.array([float(xh(.555)), .555]); L_ = C1-C0; ye = lambda x: (lambda t: C0[1]+L_[1]*t+.010*t*(1-t))(np.clip((np.asarray(x, float)-C0[0])/L_[0], -.3, 1.3)); print('screen corners', C0, C1.round(3))          # its side edge between the two surveyed corners, slightly bowed
+    e = good('front', CV.PILLAR_IN); A = np.stack([e[:, 0]-C0[0], (e[:, 0]-C0[0])**2], 1); ec = np.linalg.lstsq(A, e[:, 1]-C0[1], rcond=None)[0]; C1 = np.array([1.13, .555])
+    ye = lambda x: (lambda t: C0[1]+ec[0]*t+ec[1]*t*t)(np.clip(np.asarray(x, float), .2, 1.45)-C0[0])                                 # its side edge
+    for _ in range(40): C1 = np.array([float(xh(C1[1])), float(ye(C1[0]))])
+    L_ = C1-C0; print('screen corners', C0, C1.round(3), 'edge', ec.round(3))
     sp = L_[1]/L_[0]; wf = lambda x, y, z: np.where((x < 1.5) & (z > .8), np.maximum(np.maximum(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp)), x-xh(y)), 9)
     wi = lambda x, y, z: np.where((x < 1.5) & (z > .8), SH.smax(SH.smax(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp), .10), x-xh(y), .10), 9)
     ws = cut(wf, .0022); fr, ws = ws.split(-(wi(*ws.v.T)+.022)); add('Windscreen/glass', ws.panel(.005, .0008), 'glass'); add('Windscreen/frit', fr.panel(.005, .0008), 'gloss_black')
@@ -94,7 +97,7 @@ def build(res=.012):
     # ---- hatch, roof
     s = hit('top', CV.HATCH_SEAM); s = s[np.isfinite(s).all(1) & (s[:, 1] > .02)]; c = np.polyfit(s[:, 1]**2, s[:, 0], 1); seam = lambda y: np.polyval(c, y*y)
     R1 = np.array([seam(.50), .505]); R1[0] = seam(R1[1]); ym = lambda x: (lambda t: C1[1]*(1-t)**2+2*(C1[1]+.004)*t*(1-t)+R1[1]*t*t)(np.clip((x-C1[0])/(R1[0]-C1[0]), 0, 1))
-    yh = np.poly1d(np.polyfit([2.243, 2.494, 3.41], [.574, .590, .694], 2)); hs = lambda x, y, z: y-yh(np.clip(x, 2.0, 3.7)); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
+    yh = np.poly1d(np.polyfit([2.243, 2.494, 3.41], [.574, .590, .704], 2)); hs = lambda x, y, z: y-yh(np.clip(x, 2.0, 3.7)); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
     ht = lambda x, y, z: np.where(x > 2.0, np.maximum(np.maximum(hs(x, y, z), seam(y)-x), zb(x)-z), 9); hatch = cut(ht)
     roof = cut(lambda x, y, z: np.where((x > .9) & (z > 1.1), np.maximum(np.maximum(x-seam(y), y-ym(x)), xh(y)-x), 9)); add('Roof/panel', roof.panel(), 'paint')
     yl = np.linspace(0, .74, 40); cl = np.polyfit(yl[:36]**2, SH.top(SH.tail_x(yl[:36], .87), yl[:36]), 1); zl = lambda y: np.polyval(cl, np.asarray(y)**2)-.026; ze = lambda y: zl(y)-.050
@@ -115,8 +118,8 @@ def build(res=.012):
         a = np.array([(484-6*t, 455+13*t), (520, 456+15.5*t), (600, 456.6+17.9*t)]); p = path('front', a, 50); p = p-nrm(p)*.014; add(f'BumperFront/grille_slat_{i+1}', tube(p, .0034, 6, squash=(2.4, .8)), 'trim_black')
     for i, u in enumerate((500, 518, 536, 554, 572, 590)): p = path('front', [(u, 456.8), (u, 473)], 10); add(f'BumperFront/grille_rib_{i+1}', tube(p-nrm(p)*.022, .0026, 6), 'grille_black')
     mk = cut(reg('side', CV.MARKER, False), .0008); add('BumperFront/side_marker', mk.panel(.006, .0006), 'amber', True)
-    h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < -.15]; F1 = h_[np.argmin(h_[:, 0])]; B_ = lambda x: np.clip((x-F1[0])/(C0[0]-F1[0]), -.2, 1.); t = B_(h_[:, 0]); k = np.linalg.lstsq((t*(1-t))[:, None], h_[:, 1]-(F1[1]+(C0[1]-F1[1])*t), rcond=None)[0][0]
-    ys = lambda x: (lambda t: F1[1]+(C0[1]-F1[1])*t+k*t*(1-t))(B_(x)); print('bonnet joint', F1.round(3), 'bow', round(float(k), 3))
+    h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < .30]; F1 = h_[np.argmin(h_[:, 0])]; B_ = lambda x: np.clip((x-F1[0])/(C0[0]-F1[0]), -.2, 1.); t = B_(h_[:, 0]); k, k2 = np.linalg.lstsq(np.stack([t*(1-t), t*(1-t)*(1-2*t)], 1), h_[:, 1]-(F1[1]+(C0[1]-F1[1])*t), rcond=None)[0]
+    ys = lambda x: (lambda t: F1[1]+(C0[1]-F1[1])*t+k*t*(1-t)+k2*t*(1-t)*(1-2*t))(B_(x)); print('bonnet joint', F1.round(3), 'bow', round(float(k), 3), round(float(k2), 3), 'miss mm', np.abs(1000*(h_[:, 1]-ys(h_[:, 0]))).max().round(1))
     def over(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-2.2)*m
     hood = cut(lambda x, y, z: np.where((x < .45) & (z > .45), np.maximum(np.maximum((y-ys(x))*.97, x-xc(y)+.007), over(x, y, z)), 9)); add('Hood/skin', hood.panel(), 'paint')
     cw = cut(lambda x, y, z: np.where((x < .5) & (z > .8), np.maximum(np.maximum(xc(y)-.0045-x, x-xc(y)-.022), y-C0[1]+.001), 9), 0, False); add('Body/cowl', cw.moved(-.004).panel(.012, .001), 'black_plastic')
