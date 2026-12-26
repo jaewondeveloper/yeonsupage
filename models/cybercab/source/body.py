@@ -2,6 +2,7 @@
 import numpy as np, cams, curves as CV
 from kit import *
 from scipy.interpolate import CubicSpline
+from scipy.spatial import cKDTree
 import shape as SH
 from shape import WB, RF, RR, sstep, nrm, field
 Q = cams.load(); P = {}
@@ -18,11 +19,20 @@ def hit(v, px, far=False):
     r = o+d*b[:, None]; r[~ins.any(1)] = np.nan; r[:, 1] *= cams.SIDE[v]; return r
 def uv(v, x, y, z): return cams.project(v, Q[v], np.stack([x, cams.SIDE[v]*np.abs(y), z], -1), True)
 MASK = dict(side=lambda x, y, z: np.where(y < .30, 9., 0), front=lambda x, y, z: np.where(x > 1.6, 9., 0), top=lambda x, y, z: np.where(z < .5, 9., 0), r34=lambda x, y, z: np.where(x < 2.5, 9., 0))
-def reg(v, poly):
+def true_gap(v, pts, f, closed):
+    """keep the side of the traced line, but measure the distance on the car itself, so every shut line has one even width"""
+    q = resample(np.vstack([pts, pts[:1]]) if closed else pts, 1400); p = hit(v, q); ok = np.isfinite(p).all(1); p = p[ok]; T = cKDTree(p); n = len(p)-1
+    def g(x, y, z):
+        d = f(x, y, z); sh = np.shape(d); d = np.ravel(d).copy(); near = np.abs(d) < .05
+        if near.any():
+            w = np.stack([np.ravel(np.broadcast_to(a, sh))[near] for a in (x, np.abs(y), z)], 1); k, i = T.query(w); keep = (k < .08) & (closed | ((i > 0) & (i < n))); e = d[near]; d[near] = np.where(keep, np.sign(e)*k, e)
+        return d.reshape(sh)
+    return g
+def reg(v, poly, even=True):
     """metric distance function of a region outlined in photograph v"""
     R = np.array(poly, float)
     def f(x, y, z): a, s = uv(v, x, y, z); return sdpoly(a[..., 0], a[..., 1], R)*s+MASK[v](x, y, z)
-    return f
+    return true_gap(v, R, f, True) if even else f
 def line(v, pts, inside):
     """signed side of a traced open line; `inside` is a pixel on the negative side"""
     L = np.array(pts, float); a, b = L[0]-(L[1]-L[0])*400, L[-1]+(L[-1]-L[-2])*400; L = np.vstack([a, L, b]); s0 = 1.
@@ -33,7 +43,7 @@ def line(v, pts, inside):
         return d*s
     s0 = -sd(np.array([inside], float))[0]
     def f(x, y, z): a, s = uv(v, x, y, z); return sd(a.reshape(-1, 2)).reshape(a.shape[:-1])*s*np.sign(s0)
-    return f
+    return true_gap(v, np.array(pts, float), f, False)
 def path(v, pts, n=60, off=0.):
     p = hit(v, resample(pts, n)); p = p[np.isfinite(p).all(1)]; return p+nrm(p)*off
 ARCH = ((.025, .350, .405), (WB, .393, .421))
@@ -66,41 +76,52 @@ def build(res=.012):
     fr, df = rim(df, .013); pil, df = df.split(-(gb(*df.v.T)+.030)); add('Door/window_glass', df.panel(.004, .0005), 'glass', True); add('Door/window_frit', merge([fr, pil]).panel(.004, .0005), 'gloss_black', True); add('Door/window_sail', sail.panel(.005, .0008), 'gloss_black', True)
     add('Body/quarter_glass', qg.panel(.004, .0008), 'glass_dark', True)
     # ---- windscreen
-    # edges on near-horizontal surfaces are defined in plan (surveyed points), where the side and front pictures only graze them
-    xc = lambda y: .200+.181*(np.abs(y)/.728)**2.2; b_ = line('side', CV.SCREEN_SIDE, (1250, 800)); ye = lambda x, y, z: np.where(y > .30, b_(x, y, z), -9.); hd = line('front', CV.HEADER, (600, 300))
-    wf = lambda x, y, z: np.where((x < 1.45) & (z > .8), np.maximum(np.maximum(xc(y)+.014-x, ye(x, y, z)), hd(x, y, z)), 9)
-    ws = cut(wf, .0016); fr, ws = ws.split(-(wf(*ws.v.T)+.020)); add('Windscreen/glass', ws.panel(.005, .0008), 'glass'); add('Windscreen/frit', fr.panel(.005, .0008), 'gloss_black')
-    pod = cut(reg('side', CV.POD), .0006); add('Fender/camera_window', pod.panel(.003, .0004), 'gloss_black', True)
+    # Lines on the upper surfaces are single smooth curves in plan that share their end points, so they always meet in one spot.
+    good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array([.381, .735])                              # C0: windscreen base corner
+    xc = lambda y: C0[0]-.181*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
+    hh = good('front', CV.HEADER); hc = np.polyfit(np.abs(hh[:, 1])**2, hh[:, 0], 1); xh = lambda y: np.polyval(hc, np.abs(y)**2)      # its top edge
+    C1 = np.array([float(xh(.555)), .555]); L_ = C1-C0; ye = lambda x: (lambda t: C0[1]+L_[1]*t+.010*t*(1-t))(np.clip((np.asarray(x, float)-C0[0])/L_[0], -.3, 1.3)); print('screen corners', C0, C1.round(3))          # its side edge between the two surveyed corners, slightly bowed
+    sp = L_[1]/L_[0]; wf = lambda x, y, z: np.where((x < 1.5) & (z > .8), np.maximum(np.maximum(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp)), x-xh(y)), 9)
+    wi = lambda x, y, z: np.where((x < 1.5) & (z > .8), SH.smax(SH.smax(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp), .10), x-xh(y), .10), 9)
+    ws = cut(wf, .0022); fr, ws = ws.split(-(wi(*ws.v.T)+.022)); add('Windscreen/glass', ws.panel(.005, .0008), 'glass'); add('Windscreen/frit', fr.panel(.005, .0008), 'gloss_black')
+    pod = cut(reg('side', CV.POD, False), .0006); add('Fender/camera_window', pod.panel(.003, .0004), 'gloss_black', True)
     # ---- hatch, roof
     s = hit('top', CV.HATCH_SEAM); s = s[np.isfinite(s).all(1) & (s[:, 1] > .02)]; c = np.polyfit(s[:, 1]**2, s[:, 0], 1); seam = lambda y: np.polyval(c, y*y)
-    r = hit('top', CV.ROOF_SIDE); r = r[np.isfinite(r).all(1)]; cr = np.polyfit(r[:, 0], r[:, 1], 2); print('hatch seam', c.round(3), 'roof side', r[[0, -1]].round(3).tolist())
+    R1 = np.array([seam(.50), .505]); R1[0] = seam(R1[1]); ym = lambda x: (lambda t: C1[1]*(1-t)**2+2*(C1[1]+.004)*t*(1-t)+R1[1]*t*t)(np.clip((x-C1[0])/(R1[0]-C1[0]), 0, 1))
     yh = CubicSpline([2.0, 2.243, 2.494, 3.41, 3.7], [.596, .600, .606, .694, .720]); hs = lambda x, y, z: y-yh(np.clip(x, 2.0, 3.7))-np.where(x > 3.1, np.maximum(.885-z, 0)*.12, 0); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
     ht = lambda x, y, z: np.where(x > 2.0, np.maximum(np.maximum(hs(x, y, z), seam(y)-x), zb(x)-z), 9); hatch = cut(ht)
-    roof = cut(lambda x, y, z: np.maximum(np.maximum(np.where((x > .9) & (z > 1.1), x-seam(y), 9), y-np.polyval(cr, np.clip(x, 1.0, 2.3))), -9)); add('Roof/panel', roof.panel(), 'paint')
-    zl = lambda y: .862-.02*(y/.7)**2; ze = lambda y: zl(y)-.060+.030*sstep(y, .50, .72)
+    roof = cut(lambda x, y, z: np.where((x > .9) & (z > 1.1), np.maximum(np.maximum(x-seam(y), y-ym(x)), xh(y)-x), 9)); add('Roof/panel', roof.panel(), 'paint')
+    yl = np.linspace(0, .74, 40); cl = np.polyfit(yl[:36]**2, SH.top(SH.tail_x(yl[:36], .87), yl[:36]), 1); zl = lambda y: np.polyval(cl, np.asarray(y)**2)-.026; ze = lambda y: zl(y)-.050
     up, dn = hatch.split(zl(hatch.v[:, 1])-hatch.v[:, 2]); up2, dn = np.array([up, None], object), dn; up = up2[0]
     band, tail, _ = dn.cut(lambda x, y, z: ze(y)-z, .001); add('Hatch/skin', up.panel(.014, .002), 'paint'); add('Hatch/tail_panel', tail.panel(.014, .0016), 'paint'); add('Hatch/band', band.moved(-.010).panel(.010, .001), 'gloss_black')
-    y = np.linspace(0, .668, 70); zz = ze(y)+.007; x = SH.tail_x(y, zz); lb = np.stack([x-.002, y, zz], 1); add('Hatch/light_bar', tube(lb, .0052, 8, squash=(1, .8)), 'light_red'); add('Hatch/light_channel', tube(lb-[.006, 0, 0], .0085, 8), 'tail_dark')
+    y = np.linspace(0, .676, 90); zz = ze(y)+.0075; x = SH.tail_x(y, zz); lb = np.stack([x-.002, y, zz], 1); add('Hatch/light_bar', tube(lb, .0052, 8, squash=(1, .8)), 'light_red'); add('Hatch/light_channel', tube(lb-[.006, 0, 0], .0085, 8), 'tail_dark')
     # ---- nose
     fx = lambda f: (lambda x, y, z: np.where(x < .2, f(x, y, z), 9)); BAR = np.vstack([CV.BAR_T, [(760, 409.4), (760, 413.9)], CV.BAR_B[::-1]]); bar = cut(fx(reg('front', BAR)), .0010); add('Lightbar/cover', bar.panel(.004, .0006), 'lamp_glass')
     bed = merge([bar.moved(-.034), wall(bar.moved(-.004), .030)]); add('Lightbar/housing', bed, 'lamp_dark')
-    half = lambda t: (lambda p: p-nrm(p)*.010)(path('front', (CV.BAR_T*(1-t)+CV.BAR_B[np.linspace(0, len(CV.BAR_B)-1, len(CV.BAR_T)).astype(int)]*t)[1:], 90)); add('Lightbar/light_guide', tube(half(.28), .0019, 8), 'light_white')
-    for i, (u, w) in enumerate([(456, 394.6), (463, 397.4), (470, 400.2), (477, 402.9), (485, 405.4)]):
-        p = hit('front', [(u, w)])[0]; n = nrm(p)[0]; add(f'Lightbar/projector_{i+1}', place(rbox([0, 0, 0], [.0135, .0085, .012], .003, 3), p-n*.024, n), 'lens', True); add(f'Lightbar/led_{i+1}', place(rbox([0, 0, 0], [.0085, .0045, .002], .001, 2), p-n*.0105, n), 'light_white', True)
+    tb = lambda u, t: np.interp(u, *CV.BAR_T.T)*(1-t)+np.interp(u, *CV.BAR_B.T)*t                                      # t = 0 upper edge, 1 lower edge
+    u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, tb(u_, .13+.30*np.clip((u_-470)/45, 0, 1))], 1)); add('Lightbar/light_guide', tube(gl_-nrm(gl_)*.006, .0024, 10), 'light_white')          # daytime line hugging the upper edge
+    for i, u in enumerate((455.6, 459.0, 462.4, 465.8, 469.2, 475.0)):
+        k = 1.35 if i == 5 else 1.; p, q = hit('front', [(u, tb(u, .60)), (u+1, tb(u+1, .60))]); n = nrm(p)[0]; t = (q-p)/np.linalg.norm(q-p); up = np.cross(n, t); up *= np.sign(up[2])
+        add(f'Lightbar/bezel_{i+1}', place(rbox([0, 0, 0], [.0088*k, .0076*k, .006], .0012, 3), p-n*.020, n, up), 'gloss_black', True); add(f'Lightbar/led_{i+1}', place(rbox([0, 0, 0], [.0060*k, .0052*k, .0012], .0009, 3), p-n*.0136, n, up), 'light_white', True)
     gr = [*CV.GRILLE[:2], (720, 456.6), (720, 474.5), *CV.GRILLE[2:]]; grille = cut(fx(reg('front', gr)), .0012); add('BumperFront/grille_back', merge([grille.moved(-.050), wall(grille.moved(-.001), .049)]), 'grille_black')
     low = [*CV.BUMP_LOW, (720, 456.6), (720, 540), (380, 540), (380, 457)]; lo = cut(lambda x, y, z: np.where(x < -.05, fx(reg('front', low))(x, y, z), 9), .0010); add('BumperFront/lower', lo.panel(.012, .0014), 'trim_black')
     for i, t in enumerate((.18, .40, .62, .84)):
         a = np.array([(484-6*t, 455+13*t), (520, 456+15.5*t), (600, 456.6+17.9*t)]); p = path('front', a, 50); p = p-nrm(p)*.014; add(f'BumperFront/grille_slat_{i+1}', tube(p, .0034, 6, squash=(2.4, .8)), 'trim_black')
     for i, u in enumerate((500, 518, 536, 554, 572, 590)): p = path('front', [(u, 456.8), (u, 473)], 10); add(f'BumperFront/grille_rib_{i+1}', tube(p-nrm(p)*.022, .0026, 6), 'grille_black')
-    mk = cut(reg('side', CV.MARKER), .0008); add('BumperFront/side_marker', mk.panel(.006, .0006), 'amber', True)
-    hp = np.vstack([CV.HOOD, [(456, 312), (760, 312), (760, 411.6)], CV.BAR_T[::-1][CV.BAR_T[::-1][:, 0] > 494]+[0, 2.2]]); hood = cut(lambda x, y, z: np.where(x < .45, np.maximum(reg('front', hp)(x, y, z), x-xc(y)+.006), 9)); add('Hood/skin', hood.panel(), 'paint')
-    cw = cut(lambda x, y, z: np.where((x < .5) & (z > .8), np.maximum(np.maximum(xc(y)-.004-x, x-xc(y)-.013), ye(x, y, z)), 9), .0008, False); add('Body/cowl', cw.moved(-.004).panel(.012, .001), 'black_plastic')
+    mk = cut(reg('side', CV.MARKER, False), .0008); add('BumperFront/side_marker', mk.panel(.006, .0006), 'amber', True)
+    h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < -.15]; F1 = h_[np.argmin(h_[:, 0])]; B_ = lambda x: np.clip((x-F1[0])/(C0[0]-F1[0]), -.2, 1.); t = B_(h_[:, 0]); k = np.linalg.lstsq((t*(1-t))[:, None], h_[:, 1]-(F1[1]+(C0[1]-F1[1])*t), rcond=None)[0][0]
+    ys = lambda x: (lambda t: F1[1]+(C0[1]-F1[1])*t+k*t*(1-t))(B_(x)); print('bonnet joint', F1.round(3), 'bow', round(float(k), 3))
+    def over(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-2.2)*m
+    hood = cut(lambda x, y, z: np.where((x < .45) & (z > .45), np.maximum(np.maximum((y-ys(x))*.97, x-xc(y)+.007), over(x, y, z)), 9)); add('Hood/skin', hood.panel(), 'paint')
+    cw = cut(lambda x, y, z: np.where((x < .5) & (z > .8), np.maximum(np.maximum(xc(y)-.0045-x, x-xc(y)-.022), y-C0[1]+.001), 9), 0, False); add('Body/cowl', cw.moved(-.004).panel(.012, .001), 'black_plastic')
     # ---- doors, sills, rear bumper, wings
-    dr, df_, si = line('side', CV.DOOR_R, (1100, 1050)), line('side', CV.DOOR_F, (1100, 1050)), line('side', CV.SILL, (1000, 1300)); sd = lambda f: (lambda x, y, z: np.where(y > .35, f(x, y, z), 9))
+    bl = line('side', CV.smooth(CV.BELT), (1000, 1100)); dr, df_, si = line('side', CV.DOOR_R, (1100, 1050)), line('side', CV.DOOR_F, (1100, 1050)), line('side', CV.SILL, (1000, 1300)); sd = lambda f: (lambda x, y, z: np.where(y > .35, f(x, y, z), 9))
     sill = cut(lambda x, y, z: np.where((x > .2) & (x < 2.5), np.where(y > .3, si(x, y, z), z-.25), 9), .0014); add('Body/sill', sill.panel(.010, .0014), 'trim_black', True)
-    door = cut(sd(lambda x, y, z: np.maximum(np.maximum(dr(x, y, z), df_(x, y, z)), np.where((z > 1.03) | (x > 2.1), 9, -9)))); add('Door/skin', door.panel(), 'paint', True); SKIN = door
+    door = cut(sd(lambda x, y, z: np.maximum(np.maximum(dr(x, y, z), df_(x, y, z)), np.where(x > 2.1, 9, bl(x, y, z))))); add('Door/skin', door.panel(), 'paint', True); SKIN = door
     rb = cut(lambda x, y, z: np.where(x > 2.7, z-zb(x), 9), .0014); add('BumperRear/skin', rb.panel(.012, .0016), 'trim_black')
-    fs = line('side', CV.FENDER_SEAM, (1500, 1000)); wing = cut(lambda x, y, z: np.where((x < .55) & (y > .2), np.maximum(df_(x, y, z)*-1-.0001, np.where(x < -.1, fs(x, y, z), -9)), 9)); fd = wing
+    q0, q1 = hit('side', [(1550, 1037.2)])[0], hit('front', [tuple(CV.BAR_T[0])])[0]; fs = lambda x, y, z: (q1[2]+(q0[2]-q1[2])*np.clip((x-q1[0])/(q0[0]-q1[0]), 0, 2)-z)*.95          # wing joint: straight from the wheel arch to the lamp tip
+    def ab(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-3*np.clip((a[..., 0]-450.6)/5, 0, 1))*m          # beyond the lamp tip the lamp itself is the joint
+    wing = cut(lambda x, y, z: np.where((x < .55) & (y > .2), np.maximum(df_(x, y, z)*-1-.0001, np.where(x < -.1, np.where(x < q1[0], ab(x, y, z), fs(x, y, z)), -9)), 9)); fd = wing
     add('Fender/skin', fd.panel(), 'paint', True); bp = cut(lambda x, y, z: x-.1, 0, False); add('BumperFront/skin', bp.panel(), 'paint'); add('Body/uniside', M.panel(), 'paint', True)
     bk = merge(backs); f_ = field(*bk.v.T); bk.f = bk.f[(f_[bk.f] < -.0065).all(1) & (np.abs(bk.v[bk.f] - bk.v[bk.f][:, :1]).max((1, 2)) < .06)]; add('Body/shutline_backing', bk.compact(), 'black_plastic')
     # ---- splitter lip and rear shelf
@@ -120,8 +141,8 @@ def build(res=.012):
     # ---- camera blades on the front wings, plates, lettering, wiper
     p = hit('side', CV.POD); n = nrm(p); a, b, c_ = p+n*.0006;
     e_ = hit('side', [(1402, 1016)])[0]; o = nrm(p.mean(0))[0]; q = np.array([b, c_, e_, b+o*.020, c_+o*.013, e_+o*.001]); fin = flat(q, [[0, 1, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 4], [3, 4, 5]]); ct = q.mean(0); k = (fin.n[fin.f[:, 0]]*(fin.v[fin.f].mean(1)-ct)).sum(1) < 0; fin.f[k] = fin.f[k][:, ::-1]; fin.n[fin.f[k].ravel()] *= -1
-    add('Fender/camera_blade', fin, 'paint', True); add('Fender/camera_lens', place(rbox([0, 0, 0], [.0045, .0045, .003], .002, 3), (b+c_)/2+o*.009, (a-(b+c_)/2)), 'lens', True)
-    X_ = np.array([-.866, 0, .440]); N_ = np.array([-1, 0, .06]); N_ /= np.linalg.norm(N_); raw('BumperFront/plate', place(rbox([0, 0, 0], [.156, .079, .010], .006, 4), X_-N_*.006, N_), 'plate'); raw('BumperFront/plate_script', script('side', CV.SCRIPT, frame=(X_+N_*.0045, np.array([0., -1, 0]), np.cross(N_, [0., -1, 0]), .235), w=.0022), 'plate_text')
+    add('Fender/camera_blade', fin, 'paint', True); add('Fender/camera_lens', place(rbox([0, 0, 0], [.004, .004, .002], .0018, 3), p.mean(0)-n.mean(0)*.001, n.mean(0)), 'lens', True)
+    X_ = np.array([float(SH.nose_x(0, .44))-.012, 0, .440]); N_ = np.array([-1, 0, .06]); N_ /= np.linalg.norm(N_); raw('BumperFront/plate', place(rbox([0, 0, 0], [.156, .079, .010], .006, 4), X_-N_*.006, N_), 'plate'); raw('BumperFront/plate_script', script('side', CV.SCRIPT, frame=(X_+N_*.0045, np.array([0., -1, 0]), np.cross(N_, [0., -1, 0]), .235), w=.0022), 'plate_text')
     X_ = np.array([float(SH.tail_x(0, .33))+.002, 0, .335]); raw('BumperRear/plate', place(rbox([0, 0, 0], [.156, .079, .008], .006, 4), X_, [1, 0, 0]), 'plate'); raw('BumperRear/plate_script', script('side', CV.SCRIPT, frame=(X_+[.0085, 0, 0], np.array([0., 1, 0]), np.array([0., 0, 1]), .235), w=.0022), 'plate_text')
     sc = script('side', CV.SCRIPT); P['Door/script_R'] = (sc, 'decal'); k = sc.v.copy(); xm = (k[:, 0].min()+k[:, 0].max()); m = sc.mirror(); m.v[:, 0] = xm-m.v[:, 0]; m.n[:, 0] *= -1; m.f = m.f[:, ::-1]
     f = SH.field(*np.stack([m.v[:, 0], -m.v[:, 1], m.v[:, 2]])); h = nrm(np.abs(m.v)*[np.sign(m.v[0, 0]) if 0 else 1, 1, 1]); f0 = SH.field(*sc.v.T); m.v -= (h*[1, -1, 1])*(f-f0)[:, None]; P['Door/script_L'] = (m, 'decal')
@@ -129,7 +150,8 @@ def build(res=.012):
     for st in CV.SCRIPT:
         q = resample(np.array(st, float), 24); yv = (q[:, 0]-1178)*.52/250; xv = 3.18+(q[:, 1]-1108)*.52/250; zv = SH.top(xv, yv); pp = np.stack([xv, yv, zv], 1); nn = nrm(np.abs(pp))*np.stack([0*yv+1, np.where(yv < 0, -1., 1), 0*yv+1], 1); f = field(*pp.T); ts.append(tube(pp-nn*(f-.0012)[:, None], 0.0078, 6, squash=(1, .10), up=nn))
     raw('Hatch/script', merge(ts), 'decal')
-    w0 = hit('front', [(500, 338.5), (585, 336.0), (640, 331)]); w0[:, 1] *= [1, 1, -1]; w0 = w0*[1, 1, 1]; bl = CV.smooth(w0, 30); bl = bl[np.isfinite(bl).all(1)]; raw('Windscreen/wiper_blade', tube(bl+[-.004, 0, .010], .006, 8, squash=(1, 1.4)), 'black_plastic'); raw('Windscreen/wiper_arm', tube(CV.smooth([bl[0]+[-.03, 0, .004], bl[8]+[-.012, 0, .018], bl[17]+[-.006, 0, .020]], 16), .0065, 8, squash=(1.5, .7)), 'black_plastic')
+    on = lambda y, d, h: (lambda X: np.stack([X, y, SH.top(X, y)+h], 1))(xc(y)+d); yb = np.linspace(-.06, .60, 40); raw('Windscreen/wiper_blade', tube(on(yb, .050, .011), .0055, 8, squash=(1, 1.5)), 'black_plastic')
+    ya = np.linspace(-.24, .27, 30); raw('Windscreen/wiper_arm', tube(on(ya, .022+.026*sstep(ya, -.24, .27), .017+.006*np.sin(np.linspace(0, np.pi, 30))), .0062, 8, squash=(1.5, .7)), 'black_plastic'); raw('Windscreen/wiper_pivot', rbox(on(np.array([-.245]), .020, .010)[0], [.016, .020, .010], .008, 4), 'black_plastic')
     # ---- wheel-house liners
     for k, (cx, cz, r_) in enumerate(ARCH):
         th = np.linspace(-.50, np.pi+.50, 60); yo = .765; m = grid(np.stack([np.stack([cx+(r_+.004)*np.cos(th), np.full(60, yy_), cz+(r_+.004)*np.sin(th)], 1) for yy_ in (.52, .60, .70, yo)], 1)); m = m if (m.n*(m.v-[cx, 0, cz])).sum() < 0 else m.flip(); d = lathe([(.0001, .52), (r_+.004, .52)], 60); d.v += [cx, 0, cz]; d = d if d.n[:, 1].mean() > 0 else d.flip(); d = d.split(.17-d.v[:, 2])[0]; add(('Fender/liner', 'Body/rear_liner')[k], merge([m, d]), 'liner', True)

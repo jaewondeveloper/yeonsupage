@@ -15,7 +15,7 @@ mat = {}
 for k, (c, m, r, e) in MATS.items():
     t = bpy.data.materials.new(k); t.use_nodes = True; I = t.node_tree.nodes['Principled BSDF'].inputs; t.diffuse_color = (*c, 1); I['Base Color'].default_value = (*c, 1); I['Metallic'].default_value = m; I['Roughness'].default_value = r
     if 'coat' in e: I['Coat Weight'].default_value = e['coat']; I['Coat Roughness'].default_value = .02
-    if 'trans' in e: I['Transmission Weight'].default_value = 1; I['IOR'].default_value = 1.0; I['Coat Weight'].default_value = .5; I['Coat Roughness'].default_value = 0
+    if 'trans' in e: I['Transmission Weight'].default_value = 1; I['IOR'].default_value = 1.0; I['Coat Weight'].default_value = .2; I['Coat Roughness'].default_value = 0
     if 'emit' in e: I['Emission Color'].default_value = (*e['emit'][0], 1); I['Emission Strength'].default_value = e['emit'][1]
     mat[k] = t
 C = bpy.context.scene.collection
