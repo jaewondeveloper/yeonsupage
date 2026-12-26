@@ -45,7 +45,7 @@ def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)+.045*sstep(-x, .50, .85)
 def field(x, y, z):
     a = np.abs(y); lower = smax((a-flank(x, z))*.92, (z-bonnet(x, y))*.9, .05+.10*(1-sstep(x, .0, .8)))          # one surface from the nose to the tail
-    cabin = smax(smin(lower, (a-glass(x, z))*.92, .030), (z-top(x, y))*.86, .030); f = np.minimum(lower+.5*sstep(x, .5, 1.0), cabin); f = smax(f, nose_x(y, z)-x, .10); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
+    cabin = smax(smin(lower, (a-glass(x, z))*.92, .030), (z-top(x, y))*.86, .030); f = smin(lower+.5*sstep(x, .5, 1.0), cabin, 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, nose_x(y, z)-x, .10); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
