@@ -1,7 +1,7 @@
 """python build.py [mesh_res] [out.blend] -> assembles the car in Blender (bpy 4.5)"""
 import sys, os, math, bpy, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import body, mech, opening, rig, textures
+import body, mech, opening, rig, textures, wipers, shape
 from kit import Mesh
 from shape import WB, RF, RR
 res = float(sys.argv[1]) if len(sys.argv) > 1 else .012; out = sys.argv[2] if len(sys.argv) > 2 else 'cybercab.blend'
@@ -30,7 +30,7 @@ for k, (cf, nf, amt, _) in TX.items():
 nt = mat['screen'].node_tree; I = nt.nodes['Principled BSDF'].inputs; a = nt.nodes.new('ShaderNodeTexImage'); a.image = picture(os.path.join(os.path.dirname(os.path.abspath(out)), 'tex', 'screen.jpg')); nt.links.new(a.outputs['Color'], I['Emission Color']); I['Emission Strength'].default_value = 1.; I['Base Color'].default_value = (.004, .004, .005, 1)
 C = bpy.context.scene.collection
 def empty(n, p=None, loc=(0, 0, 0)): o = bpy.data.objects.new(n, None); o.empty_display_size = .2; o.parent = p; o.location = loc; C.objects.link(o); return o
-root = empty('CYBERCAB'); ASM = {}; PIV = dict(Door=tuple(opening.DOOR_O), Hatch=tuple(opening.HATCH_O), Hood=(.24, 0, .885)); SIDED = ('Door', 'Fender'); tot = 0
+root = empty('CYBERCAB'); ASM = {}; PIV = dict(Door=tuple(opening.DOOR_O), Hatch=tuple(opening.HATCH_O), Hood=(.24, 0, .885)); shape.load(); PIV.update({'Wiper_'+w: tuple(map(float, wipers.centre(w))) for w in wipers.SET}); SIDED = ('Door', 'Fender'); tot = 0
 def mesh(n, m, mt):
     a, b, c = (m.v[m.f[:, i]] for i in range(3)); m = Mesh(m.v, m.n, m.f[np.linalg.norm(np.cross(b-a, c-a), axis=1) > 1e-11]).compact(); me = bpy.data.meshes.new(n); me.from_pydata(m.v.tolist(), [], m.f.tolist()); me.shade_smooth(); me.normals_split_custom_set_from_vertices(m.n.tolist()); me.materials.append(mat[mt])
     if mt in UV or mt == 'screen':                                                     # box-projected in metres, so every grain has its true size; the screen gets its picture once
@@ -49,6 +49,9 @@ for n, (m, mt) in list(body.P.items()):
         if len(k.f): body.P[n] = (k, mt)
 for n, (m, mt) in body.P.items():
     a, _ = n.split('/'); e = asm(a+(n[-2:] if a in SIDED else '')); o = bpy.data.objects.new(n.replace('/', '_'), mesh(n.replace('/', '_'), Mesh(m.v-np.array(e.location), m.n, m.f), mt)); o.parent = e; C.objects.link(o); tot += len(m.f)
+    if a[:6] == 'Wiper_':          # the blade turns about its clip, the arm about its shaft
+        o.rotation_mode = 'QUATERNION'
+        if n.endswith('_blade'): o.data.transform(__import__('mathutils').Matrix.Translation(e.location-__import__('mathutils').Vector(wipers.clip(a[6:])))); o.location = __import__('mathutils').Vector(wipers.clip(a[6:]))-e.location
 for sg, s in ((1, 'R'), (-1, 'L')):                                                       # gas struts: cylinder on the car, rod on the lid, both kept aimed at each other
     k = np.array([1, sg, 1]); w = opening.aim(0)[1]
     for n, p, a, par in (('strut_cylinder', opening.STRUT_A, w, 'Struts'), ('strut_rod', opening.STRUT_B, w, 'Hatch')):

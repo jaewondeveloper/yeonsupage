@@ -63,10 +63,10 @@ def flank(x, z, part=None):
     return smin(smin(up, lo, .16), sh, .004+.061*(1-sstep(x, .45, 1.40))+.035*(1-sstep(x, -.45, .75)))
 def glass(x, z):
     """side glass plane: it stands on the shoulder facet along the belt line and falls away behind it below that line"""
-    zb = crease(x)+belt(x); return flank(x, zb)-lean(x, 'glg')*(z-zb)-(lean(x, 'glg')+1.2)*.012*np.logaddexp(0, (zb-.035-z)/.012)
+    zb = crease(x)+belt(x); w = 1-sstep(x, .55, 1.05); e = .012+.043*w; return flank(x, zb)-lean(x, 'glg')*(z-zb)-(lean(x, 'glg')+1.2)*e*np.logaddexp(0, (zb-.035-.105*w-z)/e)          # towards the foot of the pillar it lets go gently, or a hollow shows
 def ridge(x):
     """where the side really meets roof and hatch: the panel seam lies exactly on this edge"""
-    t = np.linspace(1.9, 3.45, 160); a = edge(t)
+    t = np.linspace(1.40, 3.45, 210); a = edge(t)
     for _ in range(60): z = top(t, a); a = .5*a+.5*np.maximum(flank(t, z), glass(t, z))
     return np.interp(x, t, a)
 def cabin_side(x, y, z): a = np.abs(y); return smin((a-flank(x, z))*.92, (a-glass(x, z))*.92, .005)
@@ -89,7 +89,7 @@ def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)
 def parts(x, y, z):
     """body skin: one side wall, and above it bonnet and cabin blended with a soft fillet, so the pillar flows into the wing"""
     a = np.abs(y); wall = smin((a-flank(x, z))*.92, (a-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20)))
-    lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0265*sstep(x, -.05, .55)-.0025*sstep(x, .55, 1.2)-.0062*sstep(x, 1.2, 1.95)
+    lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0205*sstep(x, -.05, .55)-.0040*sstep(x, .55, 1.2)-.0107*sstep(x, 1.35, 2.0)
     up_ = smin(lid+1.5*sstep(x, .5, 1.0), (z-top(x, y))*.86, .028+.052*sstep(a, .50, .72))
     return kk*np.logaddexp(np.logaddexp(wall/kk, up_/kk), (nose_x(y, z)-x)/kk)
 def field(x, y, z):
@@ -99,13 +99,20 @@ def grad(p, h=4e-4):
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
     return g/(2*h)
 def nrm(p): g = grad(p); return g/np.linalg.norm(g, axis=1)[:, None]
+def sharp(p):
+    """distance to the lines that are meant to be sharp: shoulder, roof edge, tail lip, tail corner"""
+    x, y, z = p.T; T = x-tail_x(y, z); U = z-top(x, y); d = np.full(len(x), 9.); d = np.where(x > .72, np.minimum(d, np.abs(z-crease(x))), d); d = np.where((x > 1.5) & (z > .87), np.minimum(d, np.abs(y-ridge(np.minimum(x, XC)))), d)
+    d = np.where(x > 3.0, np.minimum(d, np.hypot(T, U)), d); return np.where(x > 3.0, np.minimum(d, np.hypot(T, y-corner(np.clip(z, .17, .95)))), d)
 def load(): setp(json.load(open(FIT)) if os.path.exists(FIT) else {k: v for k, (_, v) in C0.items()})
 load()
 def body_mesh(res):
     """marching cubes on the right half, vertices pulled onto the exact surface"""
     from skimage.measure import marching_cubes; import kit
-    X, Y, Z = np.arange(-1.0, 3.75, res), np.arange(-2, int(.95/res)+2)*res, np.arange(.10, 1.46, res); V = np.stack([field(x, *np.meshgrid(Y, Z, indexing='ij')) for x in X])
-    v, f, _, _ = marching_cubes(V, 0., spacing=(res,)*3); v += [X[0], Y[0], Z[0]]
+    def axis(a, b, fine):
+        """grid lines, closer together inside the bands (from, to, factor) that hold a tight edge"""
+        t = np.linspace(a, b, 6000); w = 1+sum((f-1)*sstep(t, p-.03, p)*(1-sstep(t, q, q+.03)) for p, q, f in fine); c = np.r_[0, np.cumsum((w[1:]+w[:-1])/2*np.diff(t))]; return np.interp(np.arange(0, c[-1], res), c, t)
+    X, Y, Z = axis(-1.0, 3.75, [(-.90, -.74, 2.6)]), np.arange(-2, int(.95/res)+2)*res, axis(.10, 1.46, [(.580, .625, 3.2), (1.20, 1.32, 1.5)]); V = np.stack([field(x, *np.meshgrid(Y, Z, indexing='ij')) for x in X])
+    v, f, _, _ = marching_cubes(V, 0., spacing=(1.,)*3); v = np.stack([np.interp(v[:, i], np.arange(len(a)), a) for i, a in enumerate((X, Y, Z))], 1)
     for _ in range(4): g = grad(v); v -= g*(field(*v.T)/np.maximum((g**2).sum(1), .05))[:, None]
     m = kit.Mesh(v, nrm(v), f); a, b, c = (v[f[:, i]] for i in range(3)); fn = np.cross(b-a, c-a)
     if (fn*m.n[f[:, 0]]).sum() < 0: m.f = f[:, ::-1]

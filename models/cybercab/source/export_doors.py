@@ -1,7 +1,7 @@
-"""python export_doors.py in.blend out.glb [out.blend] -> the car with one looping clip: doors open, wait, close. Textures inside, no compression, so any viewer plays it."""
+"""python export_doors.py in.blend out.glb [out.blend] -> the car with two looping clips: Doors (open, wait, close) and Wipers. Textures inside, no compression, so any viewer plays it."""
 import bpy, sys, math
 from mathutils import Quaternion, Vector
-import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import opening
+import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import opening, wipers, shape; shape.load()
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); S = bpy.context.scene; S.render.fps = 30; S.frame_start, S.frame_end = 1, 180
 for o in bpy.data.objects:
     if o.animation_data: o.animation_data_clear()
@@ -14,6 +14,7 @@ for n, sg in (('Door_R', 1), ('Door_L', -1)):
     for c in (act.fcurves if hasattr(act, 'fcurves') else []):
         for p in c.keyframe_points: p.interpolation = 'LINEAR'
     ad = o.animation_data; tr = ad.nla_tracks.new(); tr.name = 'Doors'; st = tr.strips.new('Doors', 1, act); st.name = 'Doors'; ad.action = None          # one shared track name, so both doors are one clip
+for w in wipers.SET: wipers.animate(bpy.data.objects['Wiper_'+w], bpy.data.objects[f'Wiper_{w}_{w}_blade'], w, 180, 'Wipers')          # the wipers: their own clip
 S.frame_set(1)
 if len(sys.argv) > 3:                                                                    # Blender file that shows colours and plays at once
     for s in bpy.data.screens:

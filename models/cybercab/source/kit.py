@@ -60,11 +60,16 @@ class Mesh:
         n, p = m.n[u], m.v[u]
         if turn is not None:                                                             # lets the return flange leave the surface in another direction
             n = turn(p, n); w = np.zeros_like(m.v); w[u] = n; o = np.cross(t, w[b[:, 0]]); acc[:] = 0; np.add.at(acc, b[:, 0], o); np.add.at(acc, b[:, 1], o); o = acc[u]; o /= np.maximum(np.linalg.norm(o, axis=1), 1e-9)[:, None]
-        idx = -np.ones(len(m.v), int); idx[u] = np.arange(len(u))
+        _, w = np.unique(np.round(p, 6), axis=0, return_inverse=True); w = w.ravel(); unit = lambda a: a/np.maximum(np.linalg.norm(a, axis=1), 1e-9)[:, None]          # where a sharp line runs over the edge, both halves share one return
+        def share(a): t_ = np.zeros((w.max()+1, 3)); np.add.at(t_, w, a); return unit(t_)[w]
+        n1 = share(n); k = ((n*n1).sum(1) > .80)[:, None]; n = np.where(k, n1, n); o = np.where(k, share(o), o)
+        idx = -np.ones(len(m.v), int); idx[u] = np.arange(len(u)); i, j = idx[b[:, 0]], idx[b[:, 1]]; near = np.linalg.norm(p[i]-p[j], axis=1) < .0035
+        for _ in range(4):                                                               # tiny steps along an edge must not swing its return about
+            k = near & ((o[i]*o[j]).sum(1) > .3); q = o*1.; np.add.at(q, i[k], o[j[k]]); np.add.at(q, j[k], o[i[k]]); o = share(unit(q)) if turn is None else unit(q)
         rings = [(p, n)]
         for a in (45, 90): 
             a = np.radians(a); rings.append((p+o*r*np.sin(a)-n*r*(1-np.cos(a)), n*np.cos(a)+o*np.sin(a)))
-        rings.append((rings[-1][0]-n*depth, o))
+        rings.append((rings[-1][0]-n*(depth(p) if callable(depth) else depth), o))
         V, N, F = [m.v], [m.n], [m.f]; off = len(m.v); L = len(u)
         ctr = p[:, 1] < 1e-6
         for (q, w) in rings:
@@ -197,5 +202,7 @@ def resample(P_, n):
 def wall(m, depth):
     b = m.boundary(); u = np.unique(b); idx = np.zeros(len(m.v), int); idx[u] = np.arange(len(u)); i, j = idx[b[:, 0]], idx[b[:, 1]]; L = len(u)
     t = m.v[b[:, 1]]-m.v[b[:, 0]]; o = np.cross(t, m.n[b[:, 0]]); a = np.zeros_like(m.v); np.add.at(a, b[:, 0], -o); np.add.at(a, b[:, 1], -o); a = a[u]; a /= np.maximum(np.linalg.norm(a, axis=1), 1e-12)[:, None]
+    for _ in range(6):
+        k = (np.linalg.norm(m.v[u[i]]-m.v[u[j]], axis=1) < .006) & ((a[i]*a[j]).sum(1) > .2); q = a*1.; np.add.at(q, i[k], a[j[k]]); np.add.at(q, j[k], a[i[k]]); a = q/np.maximum(np.linalg.norm(q, axis=1), 1e-12)[:, None]
     return Mesh(np.vstack([m.v[u], m.v[u]-m.n[u]*depth]), np.vstack([a, a]), np.vstack([np.stack([i, j, L+i], 1), np.stack([j, L+j, L+i], 1)]))
 

@@ -58,7 +58,6 @@ def build(add, raw):
     X0, Z0, TL = .888, .880, .140; at = lambda u, w, d=.0: np.array([X0+.0075+d-TL*w, u, Z0+w])
     raw('Interior/screen_body', B([X0, 0, Z0], [.0070, .2288, .147], .0045, 4, -8), 'gloss_black'); raw('Interior/screen', flat(np.array([at(u, w, .0004) for u, w in ((-.2225, -.1400), (.2225, -.1400), (.2225, .1412), (-.2225, .1412))]), [[0, 1, 2], [0, 2, 3]]), 'screen')
     raw('Interior/screen_stem', B([.835, 0, .805], [.045, .055, .030], .008, 3), 'interior_dark')
-    raw('Interior/switch_bar', B([X0+.012, 0, .7265], [.012, .128, .0085], .004, 3), 'black_plastic'); raw('Interior/switch_icons', merge([B([X0+.0243, s*.022, .7275], [.0004, .0075, .0022], .0003, 2) for s in (-1, 1)]), 'light_white'); raw('Interior/usb_ports', merge([B([X0+.0240, s*.092, .7265], [.0006, .0060, .0016], .0004, 2) for s in (-1, 1)]), 'steel')
     # ================ overhead: console with camera and lamp, two visors
     raw('Interior/overhead_console', pad([(1.370, 1.292), (1.200, 1.268), (1.075, 1.236), (.990, 1.206)], [.098, .106, .100, .078], [.018, .028, .030, .024], e=.026, n=4), 'headliner')
     raw('Interior/overhead_lamp', B([1.205, 0, 1.2385], [.014, .062, .003], .0028, 3, -12), 'lamp_white'); raw('Interior/stop_button', B([1.2035, 0, 1.2360], [.007, .018, .0022], .002, 2, -12), 'dash_trim'); raw('Interior/stop_mark', B([1.2030, 0, 1.2340], [.0028, .0050, .0006], .0004, 2, -12), 'reflector_red')
