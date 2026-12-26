@@ -68,21 +68,36 @@ def script(v, strokes, size=None, frame=None, w=.0058):
         else: o, a, b, wd = frame; k = wd/250.; p = o+np.outer((q[:, 0]-1178)*k, a)-np.outer((q[:, 1]-1108)*k, b); r = w
         if len(p) > 3: n = nrm(np.abs(p)) if frame is None else np.tile(np.cross(frame[1], frame[2]), (len(p), 1)); out.append(tube(p, r*(.75+.25*np.sin(np.linspace(0, np.pi, len(p)))), 6, squash=(1, .22), up=n))
     return merge(out)
-def crisp(m, fn, lim, ax=2):
-    """run the mesh exactly along a sharp line: split there, give each side its own normals, join again"""
-    a, b = m.split(fn(*m.v.T)); out = []
-    for h, sg in ((a, None), (b, None)):
-        f = fn(*h.v.T); sg = np.sign(np.median(f[np.abs(f) < lim])); k = np.abs(f) < .0035; p = h.v[k].copy(); p[:, ax] += sg*.011; h.n[k] = nrm(p); out.append(h)
+def own(p, f, n=4, h=3e-4):
+    """move points onto one single surface f = 0 and return them with its normals"""
+    for _ in range(n):
+        g = np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*h], 1)/(2*h); p = p-g*(f(*p.T)/(g**2).sum(1))[:, None]
+    return p, g/np.linalg.norm(g, axis=1)[:, None]
+def crisp(m, fn, on, snap, fa, fb, near=.013):
+    """a truly sharp edge: split the skin along fn = 0, lay each half on its own surface (fa inside, fb outside), pin the edge points to the exact line, join again"""
+    out = []
+    for h, f in zip(m.split(fn(*m.v.T)), (fa, fb)):
+        d = np.where(on(*h.v.T), np.abs(fn(*h.v.T)), 9.); e = d < 5e-4; h.v[e] = snap(h.v[e]); k = np.nonzero(d < near)[0]; p, n = own(h.v[k], f); q = e[k]; h.v[k[~q]] = p[~q]; h.n[k] = n; out.append(h)
     return merge(out)
+def edges(M):
+    """shoulder line, hatch edge, tail lip and tail corner of the rear wing"""
+    T = lambda x, y, z: x-SH.tail_x(y, z); U = lambda x, y, z: z-SH.top(x, y); off = lambda c, v: np.where(c, v, 9.); st = np.stack
+    rx = np.linspace(1.9, 3.45, 300); rg = SH.ridge(rx); R = lambda x: np.interp(x, rx, rg); zc = np.linspace(.17, .95, 260); yc = SH.corner(zc); K = lambda z: np.interp(z, zc, yc); Zk = float(SH.crease(SH.XC))
+    def lip(p):
+        x, y, z = p.T
+        for _ in range(40): x = SH.tail_x(y, z); z = .5*z+.5*SH.top(x, y)
+        return st([x, y, z], 1)
+    M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .75), U(x, y, z)-T(x, y, z)), lambda x, y, z: (y <= K(z)+3e-4) & (np.maximum(U(x, y, z), T(x, y, z)) > -.02), lip, T, U)
+    M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .18) & (y > .5), (y-SH.flank(x, z, 'low'))-T(x, y, z)), lambda x, y, z: (z <= Zk+3e-4) & (z > .30), lambda p: st([SH.tail_x(K(p[:, 2]), p[:, 2]), K(p[:, 2]), p[:, 2]], 1), T, lambda x, y, z: y-SH.flank(x, z, 'low'))
+    M = crisp(M, lambda x, y, z: off((x > 1.97) & (x < SH.XC+.02) & (z > .87), y-R(np.minimum(x, SH.XC))), lambda x, y, z: (x > 2.03) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & (z > SH.crease(x)), lambda p: st([p[:, 0], R(p[:, 0]), SH.top(p[:, 0], R(p[:, 0]))], 1), U, SH.cabin_side)
+    return crisp(M, lambda x, y, z: off((x > 1.8875) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > 1.8875) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0]), SH.crease(p[:, 0])], 1), lambda x, y, z: y-SH.flank(x, z, 'low'), lambda x, y, z: y-SH.flank(x, z, 'up'))
 def slab(a, b, h, r):
     """flat plate with rounded corners (half sizes a, b, h; corner radius r)"""
     t = np.linspace(0, np.pi/2, 9); c = np.concatenate([np.stack([sx*(a-r)+r*np.cos(t+q), sy*(b-r)+r*np.sin(t+q)], 1) for q, sx, sy in ((0, 1, 1), (np.pi/2, -1, 1), (np.pi, -1, -1), (1.5*np.pi, 1, -1))])
     R = [np.column_stack([c*k, np.full(len(c), z)]) for k, z in ((0, -h), (1, -h), (1, h-.002), (.99, h), (0, h))]; m = grid(np.stack(R), False, True); m = m if (m.n*m.v).sum() > 0 else m.flip()
     from mech import crease; return crease(m, 30)
 def build(res=.012):
-    P.clear(); M = SH.body_mesh(res); g = .0027; backs = []; M = crisp(M, lambda x, y, z: np.where((x > 1.5) & (y > .5), z-SH.crease(x), 9.), .5)
-    M = crisp(M, lambda x, y, z: np.where((x > 3.2) & (z > .80), (z-SH.top(x, y))-(x-SH.tail_x(y, z)), 9.), .5)                              # hatch to tail
-    rx = np.linspace(1.9, 3.45, 160); rg = SH.ridge(rx); M = crisp(M, lambda x, y, z: np.where((x > 1.95) & (x < 3.44) & (z > SH.crease(x)-.004), y-np.interp(x, rx, rg), 9.), .5, 1)    # hatch to rear wing
+    P.clear(); M = SH.body_mesh(res); g = .0027; backs = []; M = edges(M)
     M = M.split(np.where(M.v[:, 1] > .44, arch(M.v[:, 0], M.v[:, 2]), 1.))[1]
     M = M.split(np.where((M.v[:, 1] > .60) & (M.v[:, 0] < .10), reg('side', CV.ARCH_FRONT, False)(*M.v.T), 1.))[1]
     def cut(fn, gap=g, back=True):
@@ -111,7 +126,7 @@ def build(res=.012):
     # ---- hatch, roof
     s = hit('top', CV.HATCH_SEAM); s = s[np.isfinite(s).all(1) & (s[:, 1] > .02)]; c = np.polyfit(s[:, 1]**2, s[:, 0], 1); seam = lambda y: np.polyval(c, y*y)
     R1 = np.array([seam(.50), .505]); R1[0] = seam(R1[1]); ym = lambda x: (lambda t: C1[1]*(1-t)**2+2*(C1[1]+.004)*t*(1-t)+R1[1]*t*t)(np.clip((x-C1[0])/(R1[0]-C1[0]), 0, 1))
-    rg = SH.ridge(np.linspace(1.9, 3.45, 160)); yh = lambda x: np.interp(x, np.linspace(1.9, 3.45, 160), rg); hs = lambda x, y, z: y-yh(np.clip(x, 2.0, 3.7)); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
+    rg = SH.ridge(np.linspace(1.9, 3.45, 160)); yh = lambda x: np.interp(x, np.linspace(1.9, 3.45, 160), rg); zc = np.linspace(.40, .95, 120); yc = SH.corner(zc); hs = lambda x, y, z: y-np.where(x-SH.tail_x(y, z) > z-SH.top(x, y), np.interp(z, zc, yc), yh(np.clip(x, 2.0, 3.7))); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
     ht = lambda x, y, z: np.where(x > 2.0, np.maximum(np.maximum(hs(x, y, z), seam(y)-x), zb(x)-z), 9); hatch = cut(ht)
     roof = cut(lambda x, y, z: np.where((x > .9) & (z > 1.1), np.maximum(np.maximum(x-seam(y), y-ym(x)), xh(y)-x), 9)); add('Roof/panel', roof.panel(), 'paint')
     yl = np.linspace(0, .74, 40); cl = np.polyfit(yl[:36]**2, SH.top(SH.tail_x(yl[:36], .87), yl[:36]), 1); zl = lambda y: np.polyval(cl, np.asarray(y)**2)-.026; ze = lambda y: zl(y)-.050
@@ -122,7 +137,7 @@ def build(res=.012):
     fx = lambda f: (lambda x, y, z: np.where(x < .2, f(x, y, z), 9)); BAR = np.vstack([CV.BAR_T, [(760, 408.5), (760, 413.75)], CV.BAR_B[::-1]]); bar = cut(fx(reg('front', BAR)), .0010); add('Lightbar/cover', bar.panel(.004, .0006), 'lamp_glass')
     bi = bar.split(fx(reg('front', BAR))(*bar.v.T)+.0025)[0]; bed = merge([bi.moved(-.034), wall(bi.moved(-.003), .031)]); add('Lightbar/housing', bed, 'lamp_dark')
     tb = lambda u, t: np.interp(u, *CV.BAR_T.T)*(1-t)+np.interp(u, *CV.BAR_B.T)*t                                      # t = 0 upper edge, 1 lower edge
-    u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, tb(u_, .15+.27*sstep(u_, 455, 590))], 1)); add('Lightbar/light_guide', tube(gl_-nrm(gl_)*.006, .0024, 10), 'light_white')          # daytime line hugging the upper edge
+    u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, np.interp(u_, *CV.BAR_T.T)+2.3], 1)); add('Lightbar/light_guide', tube(gl_-nrm(gl_)*.006, .0024, 10), 'light_white')          # daytime line hugging the upper edge
     for i, (u, w_) in enumerate(((541.5, 598.2), (551.5, 601.2), (561.5, 602.3), (572, 603.4), (583, 604.7), (596, 606.0))):          # lamp units, placed where the picture "low" shows them
         k = (.62, 1.12, 1.12, 1.12, 1.12, 1.55)[i]; u = float(cams.project('front', Q['front'], hit('low', [(u, w_)]))[0, 0]); p, q = hit('front', [(u, tb(u, .50)), (u+1, tb(u+1, .50))]); n = nrm(p)[0]; t = (q-p)/np.linalg.norm(q-p); up = np.cross(n, t); up *= np.sign(up[2])
         add(f'Lightbar/bezel_{i+1}', place(rbox([0, 0, 0], [.0074*k, .0066*k, .006], .0012, 3), p-n*.020, n, up), 'gloss_black', True); add(f'Lightbar/led_{i+1}', place(rbox([0, 0, 0], [.0050*k, .0044*k, .0012], .0009, 3), p-n*.0136, n, up), 'light_white', True)
@@ -134,7 +149,7 @@ def build(res=.012):
     mk = cut(reg('side', CV.MARKER, False), .0008); add('BumperFront/side_marker', mk.panel(.006, .0006), 'amber', True)
     h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < .30]; F1 = h_[np.argmin(h_[:, 0])]; B_ = lambda x: np.clip((x-F1[0])/(C0[0]-F1[0]), -.2, 1.); t = B_(h_[:, 0]); k, k2 = np.linalg.lstsq(np.stack([t*(1-t), t*(1-t)*(1-2*t)], 1), h_[:, 1]-(F1[1]+(C0[1]-F1[1])*t), rcond=None)[0]
     ys = lambda x: (lambda t: F1[1]+(C0[1]-F1[1])*t+k*t*(1-t)+k2*t*(1-t)*(1-2*t))(B_(x)); print('bonnet joint', F1.round(3), 'bow', round(float(k), 3), round(float(k2), 3), 'miss mm', np.abs(1000*(h_[:, 1]-ys(h_[:, 0]))).max().round(1))
-    def over(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-2.2)*m
+    def over(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-.45)*m
     hood = cut(lambda x, y, z: np.where((x < .45) & (z > .45), np.maximum(np.maximum((y-ys(x))*.97, x-xc(y)+.007), over(x, y, z)), 9)); add('Hood/skin', hood.panel(), 'paint')
     cw = cut(lambda x, y, z: np.where((x < .5) & (z > .8), np.maximum(np.maximum(xc(y)-.0045-x, x-xc(y)-.022), y-C0[1]+.001), 9), 0, False); add('Body/cowl', cw.moved(-.004).panel(.012, .001), 'black_plastic')
     # ---- doors, sills, rear bumper, wings
@@ -160,7 +175,7 @@ def build(res=.012):
     add('BumperRear/shelf', lip(.480, 1, 3.10, [(-.02, .502), (.016, .502), (.030, .497), (.032, .489), (.022, .480), (.002, .470), (-.02, .468)]), 'trim_black')
     rf = CV.REFL; R34 = lambda q: [(380+a/1.9565, 380+b/1.9565) for a, b in q]
     for n, q, mt in (('reflector', CV.REFL, 'reflector_red'), ('reverse_light', CV.REV, 'lens')):
-        a = path('r34', [R34(q)[1], R34(q)[2]], 40); a = a[np.argsort(a[:, 0]*0+a[:, 1])[::-1]]; a[:, 2] = .458; add('BumperRear/'+n, tube(a+nrm(a)*.001, .0105, 8, squash=(.3, 1)), mt, True)
+        a = path('r34', [R34(q)[1], R34(q)[2]], 40); a = a[np.argsort(a[:, 0]*0+a[:, 1])[::-1]]; O = outline(.458, 1, 2.95, 900); q0, q1 = sorted(int(np.hypot(*(O-a[k_, :2]).T).argmin()) for k_ in (0, -1)); O = O[q0:q1+1]; from_ = np.linspace(0, len(O)-1, 160).round().astype(int); O = O[from_]; t_ = np.gradient(O, axis=0); t_ /= np.linalg.norm(t_, axis=1)[:, None]; o_ = np.stack([-t_[:, 1], t_[:, 0]], 1); o_ *= np.sign((o_*(O-[1.3, 0])).sum()); o_ = np.stack([np.convolve(np.pad(o_[:, i_], 4, 'edge'), np.ones(9)/9, 'valid') for i_ in (0, 1)], 1); o_ /= np.linalg.norm(o_, axis=1)[:, None]; O = O+o_*.0035; add('BumperRear/'+n, tube(np.column_stack([O, np.full(len(O), .458)]), .0105, 8, squash=(.3, 1)), mt, True)
     # ---- camera blades on the front wings, plates, lettering, wiper
     p = hit('side', CV.POD); n = nrm(p); a, b, c_ = p+n*.0006;
     e_ = hit('side', [(1402, 1016)])[0]; o = nrm(p.mean(0))[0]; q = np.array([b, c_, e_, b+o*.020, c_+o*.013, e_+o*.001]); fin = flat(q, [[0, 1, 4], [0, 4, 3], [0, 3, 5], [0, 5, 2], [1, 2, 5], [1, 5, 4], [3, 4, 5]]); ct = q.mean(0); k = (fin.n[fin.f[:, 0]]*(fin.v[fin.f].mean(1)-ct)).sum(1) < 0; fin.f[k] = fin.f[k][:, ::-1]; fin.n[fin.f[k].ravel()] *= -1
