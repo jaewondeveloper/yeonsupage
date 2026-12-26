@@ -5,13 +5,13 @@ WB, RF, RR = 2.667, .352, .381
 FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fit.json')
 # curve name: (knots, hand-drawn start values)
 C0 = dict(
- hood=([-.85,-.55,-.15,.35], [.555,.738,.872,.908]), fw=([-.55,-.10,.40], [.84,.872,.862]), fp=([-.6,.3], [7.,9.]), fq=([-.6,.3], [5.5,6.]),
- roof=([.15,.60,1.05,1.40,1.80,2.20,2.60,3.00,3.55], [.87,1.12,1.33,1.392,1.400,1.345,1.235,1.085,.868]), roofc=([.4,1.3,2.2,3.5], [.05,.06,.07,.03]),
- cy=([.3,2.2,2.9,3.45], [.848,.844,.834,.738]), upa=([.4,2.6], [.03,.06]),
- lo=([.3,3.4], [.822,.775]), lob=([.3,3.3], [.25,.36]), shc=([.4,2.2,3.4], [.60,.96,1.50]),
- gl=([.5,1.9,2.6,3.4], [.728,.728,.655,.38]), glg=([.5,1.9,3.4], [.50,.385,.35]),
+ hood=([-.85,-.55,-.15,.35], [.555,.738,.872,.908]), fw=([-.55,-.10,.40], [.836,.888,.876]), fp=([-.6,.3], [7.,9.]), fq=([-.6,.3], [5.5,6.]),
+ roof=([.15,.50,.90,1.30,1.80,2.50,3.55], [.86,1.065,1.28,1.38,1.385,1.250,.872]), roofc=([.4,2.0,3.5], [.030,.062,.050]),
+ cy=([.3,2.2,2.9,3.45], [.848,.844,.834,.738]), upa=([.4,2.4,3.3], [.03,.025,.0]),
+ lo=([.3,3.4], [.848,.828]), lob=([.3,3.3], [.30,.30]), shc=([.4,2.2,3.4], [.60,.96,1.50]),
+ glg=([.5,1.2,1.9,2.25,2.55,3.4], [.50,.45,.45,.70,1.05,1.60]),
  nose=([.16,.26,.36,.48,.60,.72], [-.74,-.868,-.884,-.888,-.874,-.80]), nosek=([.25,.62], [.62,.62]),
- tail=([.20,.45,.70,.90,1.0], [3.52,3.55,3.57,3.58,3.56]), tailk=([.3,.9], [.35,.34]))
+ tail=([.20,.45,.70,.90,1.0], [3.545]*5), tailk=([.3,.9], [.325,.325]))
 C = {}
 def setp(V):
     for k, (x, _) in C0.items():
@@ -32,11 +32,11 @@ def flank(x, z):
     c = crease(x); y = F['cy'](x); up = y+F['upa'](x)*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30); sh = y-F['shc'](x)*(z-c)
     return smin(smin(up, lo, .16), sh, .026+.075*(1-sstep(x, 1.4, 3.0)))
 def glass(x, z):
-    """side glass plane; below the belt it tucks inside the body instead of running on through the door"""
-    b = crease(x)+.092-z; return F['gl'](x)-F['glg'](x)*(z-1.0)-1.1*.020*np.logaddexp(0, b/.020)-.13*(1-sstep(x, .16, .56))
+    """side glass plane, hinged on the belt line: it always starts exactly where the door ends"""
+    c = crease(x); zb = c+.114; yb = F['cy'](x)-F['shc'](x)*(zb-c); return yb-F['glg'](x)*(z-zb)-1.6*.012*np.logaddexp(0, (c-z)/.012)
 def top(x, y):
     """windscreen, roof and hatch"""
-    a = np.abs(y); xs = x-.17*(a/.74)**2*(1-sstep(x, 1.2, 2.2)); return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .188, .204))*sstep(x, 1.2, 1.6)*(1-sstep(x, 2.3, 2.9))
+    a = np.abs(y); xs = x-.17*(a/.74)**2*(1-sstep(x, .8, 2.7)); return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .188, .204))*sstep(x, 1.2, 1.6)*(1-sstep(x, 2.3, 2.9))
 def bow(x, y, z):
     """bonnet and front wings: one rounded section from the centreline down into the flank"""
     a = np.abs(y); w = F['fw'](x)+F['lob'](x)*np.minimum(z-.42, 0)*.5; e = a-(.452+.09*np.clip(x+.70, 0, .9)); h = F['hood'](x)-.28*.004*np.logaddexp(0, e/.004)*(1-sstep(x, -.50, .05)); p, q = F['fp'](x), F['fq'](x)
@@ -45,8 +45,8 @@ def nose_x(y, z): return F['nose'](z)+F['nosek'](z)*np.abs(y)**2.5
 def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)+.045*sstep(-x, .50, .85)
 def field(x, y, z):
-    a = np.abs(y); w = sstep(x, .02, .80); lower = bow(x, y, z)*(1-w)+w*smax((a-flank(x, z))*.92, (z-crease(x)-.20)*.9, .05)          # bonnet section flows into the door section
-    cabin = smax((a-glass(x, z))*.92, (z-top(x, y))*.86, .030); f = smin(lower, cabin, .030+.040*(1-sstep(x, .55, 1.5))); f = smax(f, (z-top(x, y))*.86-.6*(1-sstep(x, 1.2, 2.1)), .03); f = smax(f, nose_x(y, z)-x, .10); f = smax(f, x-tail_x(y, z), .028); return smax(f, belly(x)-z, .03)
+    a = np.abs(y); w = sstep(x, -.62, .48); lower = bow(x, y, z)*(1-w)+w*smax((a-flank(x, z))*.92, (z-F['hood'](np.minimum(x, .35))-.32*sstep(x, .45, 1.6))*.9, .06)          # bonnet section flows into the door section
+    cabin = smax((a-glass(x, z))*.92, (z-top(x, y))*.86, .030); f = smin(lower, cabin, .030); f = smax(f, (z-top(x, y))*.86-.6*(1-sstep(x, 1.2, 2.1)), .03); f = smax(f, nose_x(y, z)-x, .10); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
@@ -62,4 +62,4 @@ def body_mesh(res):
     for _ in range(4): g = grad(v); v -= g*(field(*v.T)/np.maximum((g**2).sum(1), .05))[:, None]
     m = kit.Mesh(v, nrm(v), f); a, b, c = (v[f[:, i]] for i in range(3)); fn = np.cross(b-a, c-a)
     if (fn*m.n[f[:, 0]]).sum() < 0: m.f = f[:, ::-1]
-    r = m.split(-v[:, 1])[0]; e = np.abs(r.v[:, 1]) < 1e-6; r.v[e, 1] = 0; r.n[e, 1] = 0; r.n /= np.linalg.norm(r.n, axis=1)[:, None]; return r
+    r = m.split(-v[:, 1])[0]; e = np.abs(r.v[:, 1]) < .16*res; r.v[e, 1] = 0; r.n[e, 1] = 0; r.n /= np.linalg.norm(r.n, axis=1)[:, None]; return r
