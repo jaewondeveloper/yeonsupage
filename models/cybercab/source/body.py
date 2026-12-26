@@ -53,7 +53,10 @@ def line(v, pts, inside):
 def path(v, pts, n=60, off=0.):
     p = hit(v, resample(pts, n)); p = p[np.isfinite(p).all(1)]; return p+nrm(p)*off
 ARCH = ((.025, .350, .405), (WB, .393, .421))
-def arch(x, z): return np.minimum(np.where(x > -.030, np.hypot(x-ARCH[0][0], z-ARCH[0][1])-ARCH[0][2], 1.), np.hypot(x-ARCH[1][0], z-ARCH[1][1])-ARCH[1][2])
+def arch_r(th):
+    """front wheel arch: one round line measured on the side photograph (3 mm), radius over the angle about (-.02, .36)"""
+    return .4599+sum(a*np.cos(k*th)+b*np.sin(k*th) for k, a, b in ((1, .0218, -.0826), (2, -.0326, .0087), (3, .0049, .0122)))
+def arch(x, z): return np.minimum(np.where(x < 1.2, np.hypot(x+.02, z-.36)-arch_r(np.arctan2(z-.36, x+.02)), 1.), np.hypot(x-ARCH[1][0], z-ARCH[1][1])-ARCH[1][2])
 def sweep_plan(X, s, prof, z0=0):
     """sweep a (outward, z) profile along the plan curve X(s) = (x, y)"""
     t = np.gradient(X, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; n = np.stack([t[:, 1], -t[:, 0]], 1)*s; pr = np.array(prof, float)
@@ -73,11 +76,14 @@ def own(p, f, n=4, h=3e-4):
     for _ in range(n):
         g = np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*h], 1)/(2*h); p = p-g*(f(*p.T)/(g**2).sum(1))[:, None]
     return p, g/np.linalg.norm(g, axis=1)[:, None]
-def crisp(m, fn, on, snap, fa, fb, near=.013):
+def crisp(m, fn, on, snap, fa, fb, near=.013, w=None, soft=None):
     """a truly sharp edge: split the skin along fn = 0, lay each half on its own surface (fa inside, fb outside), pin the edge points to the exact line, join again"""
     out = []
     for h, f in zip(m.split(fn(*m.v.T)), (fa, fb)):
-        d = np.where(on(*h.v.T), np.abs(fn(*h.v.T)), 9.); e = d < 5e-4; h.v[e] = snap(h.v[e]); k = np.nonzero(d < near)[0]; p, n = own(h.v[k], f); q = e[k]; h.v[k[~q]] = p[~q]; h.n[k] = n; out.append(h)
+        d = np.where(on(*h.v.T), np.abs(fn(*h.v.T)), 9.); e = d < 5e-4; h.v[e] = snap(h.v[e]); k = np.nonzero(d < near)[0]; p, n = own(h.v[k], f); q = e[k]; 
+        if w is not None:                                                                  # where w falls to 0 the sharp line softens into the round shoulder
+            g = w(h.v[k][:, 0])[:, None]; r = h.v[k].copy(); r[q] = soft(r[q]); nr = nrm(r); p = np.where(q[:, None], h.v[k], p)*g+r*(1-g); n = n*g+nr*(1-g); n /= np.linalg.norm(n, axis=1)[:, None]; h.v[k[q]] = p[q]
+        h.v[k[~q]] = p[~q]; h.n[k] = n; out.append(h)
     return merge(out)
 def edges(M):
     """shoulder line, hatch edge, tail lip and tail corner of the rear wing"""
@@ -87,10 +93,18 @@ def edges(M):
         x, y, z = p.T
         for _ in range(40): x = SH.tail_x(y, z); z = .5*z+.5*SH.top(x, y)
         return st([x, y, z], 1)
+    A, B = (lambda x, y, z: SH.parts(x, y, z)[0]), (lambda x, y, z: SH.parts(x, y, z)[1])
+    def both_(p, h=3e-4):                                                                 # onto the line where the pillar foot lands on the wing
+        for _ in range(8):
+            J = np.stack([np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*h], 1)/(2*h) for f in (A, B)], 1); F_ = np.stack([A(*p.T), B(*p.T)], 1); p = p-np.einsum('nij,nj->ni', np.linalg.pinv(J, rcond=.05), F_)
+        return p
+    def land(x, y, z):
+        k = np.nonzero((x > .10) & (x < .80) & (y > .55) & (z > .75) & (np.abs(A(x, y, z)-B(x, y, z)) < .02))[0]; o = np.zeros(len(x), bool); p = np.stack([x, y, z], 1)[k]; N_ = [(lambda g: g/np.linalg.norm(g, axis=1)[:, None])(np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*3e-4], 1)) for f in (A, B)]; o[k] = np.linalg.norm(N_[0]-N_[1], axis=1) > .22; return o
+    M = crisp(M, lambda x, y, z: off((x > .05) & (x < .85) & (y > .50) & (z > .70), A(x, y, z)-B(x, y, z)+2e-5), land, both_, A, B)
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .75), U(x, y, z)-T(x, y, z)), lambda x, y, z: (y <= K(z)+3e-4) & (np.maximum(U(x, y, z), T(x, y, z)) > -.02), lip, T, U)
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .18) & (y > .5), (y-SH.flank(x, z, 'low'))-T(x, y, z)), lambda x, y, z: (z <= Zk+3e-4) & (z > .30), lambda p: st([SH.tail_x(K(p[:, 2]), p[:, 2]), K(p[:, 2]), p[:, 2]], 1), T, lambda x, y, z: y-SH.flank(x, z, 'low'))
     M = crisp(M, lambda x, y, z: off((x > 1.97) & (x < SH.XC+.02) & (z > .87), y-R(np.minimum(x, SH.XC))), lambda x, y, z: (x > 2.03) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & (z > SH.crease(x)), lambda p: st([p[:, 0], R(p[:, 0]), SH.top(p[:, 0], R(p[:, 0]))], 1), U, SH.cabin_side)
-    return crisp(M, lambda x, y, z: off((x > 1.8875) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > 1.8875) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0]), SH.crease(p[:, 0])], 1), lambda x, y, z: y-SH.flank(x, z, 'low'), lambda x, y, z: y-SH.flank(x, z, 'up'))
+    return crisp(M, lambda x, y, z: off((x > .70) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > .72) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (x < 2.03) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0]), SH.crease(p[:, 0])], 1), lambda x, y, z: y-SH.flank(x, z, 'low'), lambda x, y, z: y-SH.flank(x, z, 'up'), w=lambda x: sstep(x, .80, 1.35), soft=lambda p: st([p[:, 0], SH.flank(p[:, 0], p[:, 2]), p[:, 2]], 1))
 def slab(a, b, h, r):
     """flat plate with rounded corners (half sizes a, b, h; corner radius r)"""
     t = np.linspace(0, np.pi/2, 9); c = np.concatenate([np.stack([sx*(a-r)+r*np.cos(t+q), sy*(b-r)+r*np.sin(t+q)], 1) for q, sx, sy in ((0, 1, 1), (np.pi/2, -1, 1), (np.pi, -1, -1), (1.5*np.pi, 1, -1))])
@@ -99,7 +113,6 @@ def slab(a, b, h, r):
 def build(res=.012):
     P.clear(); M = SH.body_mesh(res); g = .0027; backs = []; M = edges(M)
     M = M.split(np.where(M.v[:, 1] > .44, arch(M.v[:, 0], M.v[:, 2]), 1.))[1]
-    M = M.split(np.where((M.v[:, 1] > .60) & (M.v[:, 0] < .10), reg('side', CV.ARCH_FRONT, False)(*M.v.T), 1.))[1]
     def cut(fn, gap=g, back=True):
         nonlocal M
         a, M, w = M.cut(fn, gap)
@@ -192,7 +205,10 @@ def build(res=.012):
     ya = np.linspace(-.24, .27, 30); raw('Windscreen/wiper_arm', tube(on(ya, .022+.026*sstep(ya, -.24, .27), .017+.006*np.sin(np.linspace(0, np.pi, 30))), .0062, 8, squash=(1.5, .7)), 'black_plastic'); raw('Windscreen/wiper_pivot', rbox(on(np.array([-.245]), .020, .010)[0], [.016, .020, .010], .008, 4), 'black_plastic')
     # ---- wheel-house liners
     for k, (cx, cz, r_) in enumerate(ARCH):
-        th = np.linspace(-.50, np.pi+.50, 60); yo = .765; r_ = r_+(.036 if k == 0 else 0); m = grid(np.stack([np.stack([cx+(r_+.004)*np.cos(th), np.full(60, yy_), cz+(r_+.004)*np.sin(th)], 1) for yy_ in (.52, .60, .70, yo)], 1)); m = m if (m.n*(m.v-[cx, 0, cz])).sum() < 0 else m.flip(); d = lathe([(.0001, .52), (r_+.004, .52)], 60); d.v += [cx, 0, cz]; d = d if d.n[:, 1].mean() > 0 else d.flip(); d = d.split(.17-d.v[:, 2])[0]; add(('Fender/liner', 'Body/rear_liner')[k], merge([m, d]), 'liner', True)
+        th = np.linspace(-.42, np.pi+.42, 90); R_ = arch_r(th) if k == 0 else np.full(90, r_); cx, cz = (-.02, .36) if k == 0 else (cx, cz); X_, Z_ = cx+(R_+.004)*np.cos(th), cz+(R_+.004)*np.sin(th); lo, hi = np.full(90, .45), np.full(90, 1.0)
+        for _ in range(26): m_ = (lo+hi)/2; i_ = field(X_, m_, Z_) < 0; lo, hi = np.where(i_, m_, lo), np.where(i_, hi, m_)
+        yo = np.clip(lo-.013, .56, .84); m = grid(np.stack([np.stack([X_, .52+(yo-.52)*u_, Z_], 1) for u_ in (0, .3, .65, 1)], 1)); m = m if (m.n*(m.v-[cx, 0, cz])).sum() < 0 else m.flip()
+        d = grid(np.stack([np.stack([cx+(X_-cx)*u_, np.full(90, .52), cz+(Z_-cz)*u_], 1) for u_ in (.001, .5, 1)], 1)); d = d if d.n[:, 1].mean() > 0 else d.flip(); add(('Fender/liner', 'Body/rear_liner')[k], merge([m, d]), 'liner', True)
     return P, SKIN
 if __name__ == '__main__':
     p, _ = build(.02); print(len(p), sum(len(m.f) for m, _ in p.values())); [print(n, len(m.f), m.v.min(0).round(2), m.v.max(0).round(2)) for n, (m, _) in p.items() if not n.endswith('_L')]

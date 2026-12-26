@@ -27,6 +27,13 @@ def asm(k):
     if k not in ASM: p = PIV.get(k[:-2] if k[-2:] in ('_L', '_R') else k, (0, 0, 0)); ASM[k] = empty(k, root, (p[0], -p[1] if k.endswith('_L') else p[1], p[2]))
     return ASM[k]
 _, skin = body.build(res); mech.build(skin)
+def house(v):
+    """negative inside a wheel house: structure must stay outside it, as the liner covers it on a real car"""
+    x, y, z = v.T; a = np.minimum(np.where(x < 1.2, np.hypot(x+.02, z-.36)-body.arch_r(np.arctan2(z-.36, x+.02)), 9), np.hypot(x-body.ARCH[1][0], z-body.ARCH[1][1])-body.ARCH[1][2]); return np.maximum(a-.012, .508-np.abs(y))
+for n, (m, mt) in list(body.P.items()):
+    if n.split('/')[0] in ('Frame', 'Bay', 'Interior', 'Underbody', 'Battery'):
+        k = m.split(house(m.v))[1]
+        if len(k.f): body.P[n] = (k, mt)
 for n, (m, mt) in body.P.items():
     a, _ = n.split('/'); e = asm(a+(n[-2:] if a in SIDED else '')); o = bpy.data.objects.new(n.replace('/', '_'), mesh(n.replace('/', '_'), Mesh(m.v-np.array(e.location), m.n, m.f), mt)); o.parent = e; C.objects.link(o); tot += len(m.f)
 G = asm('Wheels'); WM = {ax: {k: mesh(f'wheel{ax}_{k}', *v) for k, v in W.items()} for ax, W in mech.WHEELS.items()}

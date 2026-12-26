@@ -57,7 +57,7 @@ def flank(x, z, part=None):
     """half width of the body side: sill, door and shoulder facets"""
     c = crease(x); y = cy(x); up = y+(F['upa'](x)+.16*sstep(x, 2.88, 3.38))*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30)-.95*np.maximum(.50-z, 0)**2*(1-sstep(x, .0, 1.6)); dh = np.maximum(top(x, edge(x))-c, .003); u = np.clip((z-c)/dh, 0, 1); sh = y-lean(x, 'shc')*(z-c)+.040*np.minimum(dh/.12, 1)**2*u*(1-u)*sstep(x, 1.7, 2.75)*(1-sstep(x, 2.8, 3.4))
     if part: return sh if part == 'up' else smin(up, lo, .16)                                       # one side of the shoulder line on its own
-    return smin(smin(up, lo, .16), sh, .018+.047*(1-sstep(x, .6, 1.8))-.014*sstep(x, 1.875, 1.895)+.13*(1-sstep(x, -.15, .75)))
+    return smin(smin(up, lo, .16), sh, .004+.061*(1-sstep(x, .45, 1.40))+.13*(1-sstep(x, -.15, .75)))
 def glass(x, z):
     """side glass plane: it stands on the shoulder facet along the belt line and falls away behind it below that line"""
     zb = crease(x)+belt(x); return flank(x, zb)-lean(x, 'glg')*(z-zb)-(lean(x, 'glg')+1.2)*.012*np.logaddexp(0, (zb-.035-z)/.012)
@@ -83,9 +83,14 @@ def nose_x(y, z):
     return F['nose'](z)+F['nosek'](z)*np.abs(y)**2.5+F['nosec'](z)*np.abs(y)**6
 def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)**2)*(x < .5)+.010*sstep(-x, .50, .75)
+def parts(x, y, z):
+    """the two solids of the body: the lower car with bonnet and wings, and the cabin that stands on it. Both share one side wall, so the outside runs flush, while the pillar lands on the wing with a clean corner"""
+    a = np.abs(y); wall = smin((a-flank(x, z))*.92, (a-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20)))
+    lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0265*sstep(x, -.05, .55)
+    lower = kk*np.logaddexp(np.logaddexp(wall/kk, lid/kk), (nose_x(y, z)-x)/kk); cabin = smax(wall, (z-top(x, y))*.86, .004+.026*(1-sstep(x, 1.2, 1.95)))
+    return lower, cabin
 def field(x, y, z):
-    a = np.abs(y); side, lid = (a-flank(x, z))*.92, (z-bonnet(x, y)-.45*np.clip((x+.35)/1.3, 0, 1)**2.6*sstep(a, .46, .92)*1.25)*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0255*sstep(x, .1, .9); lower = kk*np.logaddexp(np.logaddexp(side/kk, lid/kk), (nose_x(y, z)-x)/kk)          # one surface from the nose to the tail
-    cabin = smax(smin(lower, (a-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20))), (z-top(x, y))*.86, .004+.026*(1-sstep(x, 1.2, 1.95))); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, x-tail_x(y, z), .006); return smax(f, belly(x)-z, .03)
+    lower, cabin = parts(x, y, z); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), .002); f = smax(f, x-tail_x(y, z), .006); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
