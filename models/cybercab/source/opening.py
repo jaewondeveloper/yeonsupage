@@ -81,7 +81,7 @@ def build(add, raw, res):
     bt = (np.abs(J.a[:, 2]) > .9) & (J.p[:, 2] < .40) & (J.p[:, 0] > .56) & (J.p[:, 0] < 1.63); pr = [(.0035, .017)]+[(.0035+.0022*(i % 2), .020+.0055*i) for i in range(11)]+[(.0035, .080), (-.001, .081)]; add('Body/tread_plate', J.band(pr, 1, bt), 'trim_black', True)
     st = J.p[np.argmin(np.abs(J.p[:, 2]-.62)+9*(J.p[:, 0] < 1.2))]; add('Body/door_striker', merge([B(st+[-.004, -.048, 0], [.003, .022, .034], .002, 3), tube(CV_smooth([st+[-.005, -.060, .020], st+[-.030, -.060, .020], st+[-.034, -.060, 0], st+[-.030, -.060, -.020], st+[-.005, -.060, -.020]], 24), .0045, 10)]), 'steel', True)
     # ================ door shell and trim
-    S = REG['door']; K = Rim(S, lambda p, n: np.tile([0, -1., 0], (len(p), 1)), sm=.6); D0 = .062; roomy = lambda v: .0065+1.25*np.maximum(beltz(v[:, 0])-v[:, 2], 0)+.2*(1-sstep(v[:, 0], 1.70, 1.80)); early = lambda v: .012+1.2*np.maximum(v[:, 0]-np.interp(v[:, 2], [.62, .65, .68, .71, .74, .77, .80, .83, .86, .89], [.322, .322, .349, .371, .394, .417, .448, .469, .496, .525])-.022, 0)+.2*(1-sstep(v[:, 2], .73, .76))          # front edge: shallow where it swings past the wing          # the rear top corner lies under the quarter glass: chamfered, so it swings out from below
+    S = body.tidy(REG['door']); K = Rim(S, lambda p, n: np.tile([0, -1., 0], (len(p), 1)), sm=.6); D0 = .062; roomy = lambda v: .0065+1.25*np.maximum(beltz(v[:, 0])-v[:, 2], 0)+.2*(1-sstep(v[:, 0], 1.70, 1.80)); early = lambda v: .012+1.2*np.maximum(v[:, 0]-np.interp(v[:, 2], [.62, .65, .68, .71, .74, .77, .80, .83, .86, .89], [.322, .322, .349, .371, .394, .417, .448, .469, .496, .525])-.022, 0)+.2*(1-sstep(v[:, 2], .73, .76))          # front edge: shallow where it swings past the wing          # the rear top corner lies under the quarter glass: chamfered, so it swings out from below
     lim = lambda d: np.minimum(np.minimum(d, roomy(K.p)), early(K.p))
     ft = .0045*gaussian_filter1d(((K.p[:, 2] > .75) & (K.p[:, 0] < .56)).astype(float), 3, mode='wrap'); add('Door/shell', K.band([(.0022+ft, .0040), (.0026+ft, lim(.030)), (.0070, lim(.034)), (.0080, lim(.050)), (.0125, lim(D0-.003)), (.0160, lim(D0))], -1), 'black_plastic', True)
     hollow = np.array([(1.720, .665), (1.300, .690), (.960, .680), (.835, .640), (.800, .575), (.845, .505), (1.000, .435), (1.300, .390), (1.720, .375)]); wedge = np.array([(1.650, .640), (1.300, .636), (1.085, .622), (1.005, .600), (.950, .550), (.955, .512), (1.020, .482), (1.300, .448), (1.585, .418)])          # pocket and armrest outlines, side view
@@ -104,7 +104,7 @@ def build(add, raw, res):
     add('Body/hinge_base', merge([cyl(P_(-.044), P_(-.026), .0125), cyl(P_(.006), P_(.024), .0125), tube(np.array([P_(-.035), P_(-.035)+[-.020, -.040, .0], P_(-.035)+[-.022, -.070, .0]]), .010, 10), tube(np.array([P_(.015), P_(.015)+[-.030, -.030, -.012], P_(.015)+[-.044, -.052, -.020]]), .010, 10)]), 'steel', True)
     add('Door/hinge_arm', merge([cyl(P_(-.024), P_(.004), .0125), tube(CV_smooth([P_(-.010), [.391, .763, .849], [.416, .704, .839], [.438, .678, .831], [.600, .768, .790], [.660, .770, .775]], 40), .0100, 12, squash=(.85, 1.3))]), 'black_plastic', True); add('Door/hinge_pin', cyl(P_(-.048), P_(.028), .0055), 'steel', True)          # swan neck: reaches round the edge of the wing when the door is up
     # ================ hatch: gutter and seal on the car, shell and trim on the lid
-    H = REG['hatch_skin']
+    H = body.tidy(REG['hatch_skin'])
     G = Rim(M0.split(ht(*M0.v.T)+.0015)[0], lambda p, n: gaussian_filter1d(fold(p, np.ones(len(p))), 8, axis=0, mode='nearest'), sm=1.)
     unf = lambda v: np.minimum(v[:, 0], 3.34)+np.maximum(.830-v[:, 2], 0); u_mid = lambda v: unf(v)-3.022
     def tubf(x, y, z):
@@ -142,7 +142,7 @@ def build(add, raw, res):
     x_ = np.linspace(.405, 1.120, 110); w_ = np.stack([x_, REG['ye'](x_)+.002, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.011; t_ = np.pi-np.interp(x_, [.405, .52, .66, .80, .95, 1.120], [.085, .22, .42, .68, 1.02, 1.44]); l_ = rim_(t_, .062, -.0525); in_ = np.stack([.25+0*x_, -.75+0*x_, -.35+0*x_], 1); q = l_-w_
     pt = grid(np.stack([w_+q*s_+in_*h for s_, h in ((0, .0), (0, .005), (.015, .0085), (.06, .013), (.18, .020), (.38, .024), (.60, .020), (.80, .011), (1, 0))]+[rim_(t_, o, d) for o, d in edge])); pt = pt if pt.n[:, 1].mean() < 0 else pt.flip(); add('Interior/pillar_trim', pt, 'pillar', True)          # one surface from the glass round to the door seal
     sl = w_+in_*.004; add('Interior/pillar_seal', tube(sl, .0030, 6), 'rubber', True)
-    qb = M0.split(REG['quarter'](*M0.v.T)+.004)[0]; add('Body/quarter_backing', qb.moved(-.016), 'liner', True); add('Body/hinge_cover', B([.470, .640, .835], [.095, .004, .070], .003, 3), 'black_plastic', True)          # nothing shows through the fixed rear glass or behind the hinge
+    qb = body.tidy(M0.split(REG['quarter'](*M0.v.T)+.004)[0]); add('Body/quarter_backing', qb.moved(-.016), 'liner', True); add('Body/hinge_cover', B([.470, .640, .835], [.095, .004, .070], .003, 3), 'black_plastic', True)          # nothing shows through the fixed rear glass or behind the hinge
     add('Interior/headliner', head, 'headliner'); add('Interior/floor', flo, 'carpet'); add('Interior/side_trim', cab, 'interior_dark')
 def CV_smooth(p, n): import curves; return curves.smooth(np.array(p, float), n)
 def aim(deg):

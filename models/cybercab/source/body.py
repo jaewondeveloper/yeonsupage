@@ -171,7 +171,7 @@ def build(res=.012):
     def fl(p, n):
         k = np.abs(ht(*p.T)) < .0045; q = n.copy(); q[k] = -fold(p[k], np.ones(k.sum())); return q/np.linalg.norm(q, axis=1)[:, None]
     add('Body/uniside', M.panel(turn=fl), 'paint', True)
-    bk = merge(backs); bk = bk.split(np.minimum(REG['aperture'](*bk.v.T), ht(*bk.v.T))-.012)[1]; f_ = field(*bk.v.T); bk.f = bk.f[(f_[bk.f] < -.0065).all(1) & (np.abs(bk.v[bk.f] - bk.v[bk.f][:, :1]).max((1, 2)) < .06)]; add('Body/shutline_backing', bk.compact(), 'black_plastic')
+    bk = merge(backs); bk = bk.split(np.minimum(REG['aperture'](*bk.v.T), ht(*bk.v.T))-.012)[1]; f_ = field(*bk.v.T); bk.f = bk.f[(f_[bk.f] < -.0065).all(1) & (np.abs(bk.v[bk.f] - bk.v[bk.f][:, :1]).max((1, 2)) < .06)]; add('Body/shutline_backing', tidy(bk.compact(), .002), 'black_plastic')
     # ---- splitter lip and rear shelf
     def outline(z, rear, xe, n=90):
         """plan outline of the body at height z, from the centreline round the corner to station xe"""
