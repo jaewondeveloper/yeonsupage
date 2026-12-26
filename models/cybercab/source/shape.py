@@ -7,7 +7,7 @@ FIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fit.json')
 C0 = dict(
  hood=([-.86,-.72,-.55,-.35,-.15,.35], [.576,.665,.749,.823,.877,.911]), hoodc=([-.75,-.3,.3], [.058,.044,.042]),
  roof=([.15,.50,.90,1.30,1.80,2.50,3.55], [.86,1.065,1.28,1.38,1.385,1.250,.872]), roofc=([.4,2.0,3.5], [.030,.062,.050]),
- cy=([-.55,-.10,.40,1.2,2.2,3.1], [.775,.880,.8650,.8490,.8415,.8365]), upa=([-.5,.0,.5,2.4,3.3], [.18,.06,.03,.02,.0]),
+ cy=([-.55,-.10,.40,1.2,2.2,3.1], [.785,.890,.8680,.8490,.8415,.8365]), upa=([-.5,.0,.5,2.4,3.3], [.18,.06,.03,.02,.0]),
  lo=([-.2,.5,3.4], [.880,.850,.828]), lob=([.3,3.3], [.30,.30]), shc=([-.5,.4,2.2,3.4], [.70,.60,.96,1.50]),
  glg=([.5,1.2,1.9,2.25,2.55,3.4], [.36,.38,.45,.70,1.05,1.60]),
  sw=([.30,.60,1.10], [.170,.080,.070]),
@@ -84,7 +84,7 @@ def nose_x(y, z):
 def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)**2)*(x < .5)+.010*sstep(-x, .50, .75)
 def field(x, y, z):
-    a = np.abs(y); side, lid = (a-flank(x, z))*.92, (z-bonnet(x, y)-.55*np.clip((x-.05)/.9, 0, 1)**2.5*sstep(a, .50, .80))*.9; lower = smax(smax(side, lid, .045+.070*(1-sstep(x, .0, .8))), smax(side, nose_x(y, z)-x, .11), .012)          # one surface from the nose to the tail
+    a = np.abs(y); side, lid = (a-flank(x, z))*.92, (z-bonnet(x, y)-.45*np.clip((x+.35)/1.3, 0, 1)**2.6*sstep(a, .46, .92)*1.25)*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0255*sstep(x, .1, .9); lower = kk*np.logaddexp(np.logaddexp(side/kk, lid/kk), (nose_x(y, z)-x)/kk)          # one surface from the nose to the tail
     cabin = smax(smin(lower, (a-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20))), (z-top(x, y))*.86, .004+.026*(1-sstep(x, 1.2, 1.95))); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, x-tail_x(y, z), .006); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
