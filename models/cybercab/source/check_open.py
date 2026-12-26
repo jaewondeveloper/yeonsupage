@@ -24,5 +24,5 @@ for grp, o, u, deg in (('Door_R', opening.DOOR_O, opening.DOOR_U/np.linalg.norm(
     for (n, m), k in hits.items(): j = max(k, key=lambda x: x[1]); print(f'{n} x {m}: at {[x[0] for x in k]} deg, most {j[1]} faces at {j[0]} deg, {j[2]} .. {j[3]}')
     total += len(hits)
 print('contacts:', total)
-for a, b in (('Hatch_strut_ball_R', 'Hatch_inner_trim'), ('Hatch_strut_ball_R', 'Hatch_strut_rod_R'), ('Body_strut_ball_R', 'Body_hatch_frame'), ('Body_strut_ball_R', 'Struts_strut_cylinder_R'), ('Hatch_hinge_arm_R', 'Hatch_inner_trim'), ('Hatch_hinge_arm_R', 'Body_hatch_hinge_R'), ('Door_hinge_arm_R', 'Door_card_R'), ('Door_hinge_arm_R', 'Door_hinge_pin_R'), ('Door_hinge_pin_R', 'Body_hinge_base_R')):
+for a, b in (('Hatch_strut_ball_R', 'Hatch_inner_trim'), ('Hatch_strut_ball_R', 'Hatch_strut_rod_R'), ('Body_strut_ball_R', 'Body_boot_frame'), ('Body_strut_ball_R', 'Struts_strut_cylinder_R'), ('Hatch_hinge_arm_R', 'Hatch_inner_trim'), ('Hatch_hinge_arm_R', 'Body_hatch_hinge_R'), ('Door_hinge_arm_R', 'Door_card_R'), ('Door_hinge_arm_R', 'Door_hinge_pin_R'), ('Door_hinge_pin_R', 'Body_hinge_base_R')):
     p, q = (T(*M[n][1:]) for n in (a, b)); print('joined ' if p.overlap(q) else 'LOOSE  ', a, '-', b)

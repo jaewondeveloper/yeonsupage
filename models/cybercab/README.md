@@ -1,6 +1,6 @@
 # Tesla Cybercab (2026 production car) – 3-D model
 
-`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 324 separate parts, metres, y up. Not wired into any page.
+`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 345 separate parts, metres, y up. Not wired into any page.
 
 | Clip | What moves |
 |---|---|
@@ -19,8 +19,9 @@ Published 4,475 x 1,753 x 1,407 mm and 145 mm ground clearance. The 2,667 mm whe
 - `source/survey.py` solves six photograph cameras and the true position of about 45 points picked by eye.
 - `source/curves.py` holds every shut line, lamp outline and lettering stroke, drawn by eye over the photographs.
 - `source/shape.py`, `fit_shape.py` describe the body as one smooth surface; `body.py` cuts it into panels.
-- `source/opening.py` door and boot frames with seals, inner door and hatch shells, hinges, struts and the cabin and boot lining. Hinge lines and opening angles are solved from press photographs of the open car. `source/check_open.py` swings door and hatch and lists anything they touch.
-- `source/mech.py` wheels, cabin, structure, battery, drive unit, suspension. Hidden mechanical parts are representative, not measured.
+- `source/opening.py` door and boot frames with seals, inner door and hatch shells, hinges, struts and the cabin lining. Hinge lines and opening angles are solved from press photographs of the open car. `source/check_open.py` swings door and hatch and lists anything they touch.
+- `source/cabin.py` seats, armrest, belts, dashboard, 21-inch screen, overhead console and the ribbed luggage tub, which is closed off from the cabin. Sizes come from five cabin and boot pictures solved the same way as the outside.
+- `source/mech.py` wheels, structure, battery, drive unit, suspension. Hidden mechanical parts are representative, not measured.
 - `python source/build.py .012 cybercab.blend`, then `python source/export_glb.py cybercab.blend out.glb` (needs `bpy` 4.5, `scipy`, `scikit-image`).
 
 The reference photographs are not included. Tesla and Cybercab are trademarks of Tesla, Inc.; this is an unofficial fan model.

@@ -133,7 +133,7 @@ def build(res=.012):
     s = hit('top', CV.HATCH_SEAM); s = s[np.isfinite(s).all(1) & (s[:, 1] > .02)]; c = np.polyfit(s[:, 1]**2, s[:, 0], 1); seam = lambda y: np.polyval(c, y*y)
     R1 = np.array([seam(.50), .505]); R1[0] = seam(R1[1]); ym = lambda x: (lambda t: C1[1]*(1-t)**2+2*(C1[1]+.004)*t*(1-t)+R1[1]*t*t)(np.clip((x-C1[0])/(R1[0]-C1[0]), 0, 1))
     rg = SH.ridge(np.linspace(1.9, 3.45, 160)); yh = lambda x: np.interp(x, np.linspace(1.9, 3.45, 160), rg); zc = np.linspace(.40, .95, 120); yc = SH.corner(zc); hs = lambda x, y, z: y-np.where(x-SH.tail_x(y, z) > z-SH.top(x, y), np.interp(z, zc, yc), yh(np.clip(x, 2.0, 3.7))); zb = lambda x: np.interp(x, [3.0, 3.08, 3.37, 3.5], [.482, .485, .500, .504])
-    ht = lambda x, y, z: np.where(x > 2.0, np.maximum(np.maximum(hs(x, y, z), seam(y)-x), zb(x)-z), 9); hatch = cut(ht); REG.update(seam=seam, hatch=ht, hatch_skin=hatch, screen=wf)
+    ht = lambda x, y, z: np.where(x > 2.0, np.maximum(np.maximum(hs(x, y, z), seam(y)-x), zb(x)-z), 9); hatch = cut(ht); REG.update(ye=ye, xh=xh, seam=seam, hatch=ht, hatch_skin=hatch, screen=wf)
     roof = cut(lambda x, y, z: np.where((x > .9) & (z > 1.1), np.maximum(np.maximum(x-seam(y), y-ym(x)), xh(y)-x), 9)); add('Roof/panel', roof.panel(), 'paint')
     yl = np.linspace(0, .74, 40); cl = np.polyfit(yl[:36]**2, SH.top(SH.tail_x(yl[:36], .87), yl[:36]), 1); zl = lambda y: np.polyval(cl, np.asarray(y)**2)-.026; ze = lambda y: zl(y)-.050
     up, dn = hatch.split(zl(hatch.v[:, 1])-hatch.v[:, 2]); up2, dn = np.array([up, None], object), dn; up = up2[0]
