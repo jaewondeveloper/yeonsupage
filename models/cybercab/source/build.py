@@ -1,7 +1,7 @@
 """python build.py [mesh_res] [out.blend] -> assembles the car in Blender (bpy 4.5)"""
 import sys, os, math, bpy, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import body, mech, rig
+import body, mech, opening, rig
 from kit import Mesh
 from shape import WB, RF, RR
 res = float(sys.argv[1]) if len(sys.argv) > 1 else .012; out = sys.argv[2] if len(sys.argv) > 2 else 'cybercab.blend'
@@ -20,22 +20,24 @@ for k, (c, m, r, e) in MATS.items():
     mat[k] = t
 C = bpy.context.scene.collection
 def empty(n, p=None, loc=(0, 0, 0)): o = bpy.data.objects.new(n, None); o.empty_display_size = .2; o.parent = p; o.location = loc; C.objects.link(o); return o
-root = empty('CYBERCAB'); ASM = {}; PIV = dict(Door=(.62, .745, .80), Hatch=(2.27, 0, 1.285), Hood=(.24, 0, .885)); SIDED = ('Door', 'Fender'); tot = 0
+root = empty('CYBERCAB'); ASM = {}; PIV = dict(Door=tuple(opening.DOOR_O), Hatch=tuple(opening.HATCH_O), Hood=(.24, 0, .885)); SIDED = ('Door', 'Fender'); tot = 0
 def mesh(n, m, mt):
     a, b, c = (m.v[m.f[:, i]] for i in range(3)); m = Mesh(m.v, m.n, m.f[np.linalg.norm(np.cross(b-a, c-a), axis=1) > 1e-11]).compact(); me = bpy.data.meshes.new(n); me.from_pydata(m.v.tolist(), [], m.f.tolist()); me.shade_smooth(); me.normals_split_custom_set_from_vertices(m.n.tolist()); me.materials.append(mat[mt]); return me
 def asm(k):
     if k not in ASM: p = PIV.get(k[:-2] if k[-2:] in ('_L', '_R') else k, (0, 0, 0)); ASM[k] = empty(k, root, (p[0], -p[1] if k.endswith('_L') else p[1], p[2]))
     return ASM[k]
-_, skin = body.build(res); mech.build(skin)
-def house(v):
-    """negative inside a wheel house: structure must stay outside it, as the liner covers it on a real car"""
-    x, y, z = v.T; a = np.minimum(np.where(x < 1.2, np.hypot(x+.02, z-.36)-body.arch_r(np.arctan2(z-.36, x+.02)), 9), np.hypot(x-body.ARCH[1][0], z-body.ARCH[1][1])-body.ARCH[1][2]); return np.maximum(a-.012, .508-np.abs(y))
+_, skin = body.build(res); mech.build(skin); opening.build(body.add, body.raw, res); HA = opening.HATCH_O
 for n, (m, mt) in list(body.P.items()):
     if n.split('/')[0] in ('Frame', 'Bay', 'Interior', 'Underbody', 'Battery'):
-        k = m.split(house(m.v))[1]
+        k = m.split(opening.house(*m.v.T))[1]
         if len(k.f): body.P[n] = (k, mt)
 for n, (m, mt) in body.P.items():
     a, _ = n.split('/'); e = asm(a+(n[-2:] if a in SIDED else '')); o = bpy.data.objects.new(n.replace('/', '_'), mesh(n.replace('/', '_'), Mesh(m.v-np.array(e.location), m.n, m.f), mt)); o.parent = e; C.objects.link(o); tot += len(m.f)
+for sg, s in ((1, 'R'), (-1, 'L')):                                                       # gas struts: cylinder on the car, rod on the lid, both kept aimed at each other
+    k = np.array([1, sg, 1]); w = opening.aim(0)[1]
+    for n, p, a, par in (('strut_cylinder', opening.STRUT_A, w, 'Struts'), ('strut_rod', opening.STRUT_B, w, 'Hatch')):
+        e = asm(par); pr = [((0, .012), .008, 'black_plastic'), ((.012, .405), .0125, 'black_plastic')] if n == 'strut_cylinder' else [((-.365, -.010), .0070, 'steel'), ((-.012, .010), .010, 'steel')]
+        m = opening.merge([opening.cyl(np.array([q[0], 0, 0.]), np.array([q[1], 0, 0.]), r) for q, r, _ in pr]); o = bpy.data.objects.new(f'{par}_{n}_{s}', mesh(f'{par}_{n}_{s}', m, 'black_plastic')); o.parent = e; o.location = p*k-np.array(e.location); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (math.cos(-a/2), 0, math.sin(-a/2), 0); C.objects.link(o); tot += len(m.f)
 G = asm('Wheels'); WM = {ax: {k: mesh(f'wheel{ax}_{k}', *v) for k, v in W.items()} for ax, W in mech.WHEELS.items()}
 for n, x, s, y, z in (('FL', 0, -1, .728, RF), ('FR', 0, 1, .728, RF), ('RL', WB, -1, .728, RR), ('RR', WB, 1, .728, RR)):
     h = empty('wheel_'+n, G, (x, s*y, z)); sp = empty('wheel_'+n+'_spin', h)

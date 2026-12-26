@@ -48,7 +48,7 @@ class Mesh:
         k = np.sort(w[e], 1); _, i, c = np.unique(k, axis=0, return_index=True, return_counts=True)
         b = e[i[c == 1]]
         return b[~((s.v[b[:, 0], 1] < 1e-6) & (s.v[b[:, 1], 1] < 1e-6))]
-    def panel(s, depth=.012, r=.0016, up=0.):
+    def panel(s, depth=.012, r=.0016, up=0., turn=None):
         """rounded, returned edge around every cut -> real shut-line depth"""
         m = s.moved(up) if up else s
         b = m.boundary()
@@ -57,7 +57,10 @@ class Mesh:
         o = np.cross(t, m.n[b[:, 0]]); acc = np.zeros_like(m.v)
         np.add.at(acc, b[:, 0], o); np.add.at(acc, b[:, 1], o)
         u = np.unique(b); o = acc[u]; o /= np.maximum(np.linalg.norm(o, axis=1), 1e-9)[:, None]
-        n, p = m.n[u], m.v[u]; idx = -np.ones(len(m.v), int); idx[u] = np.arange(len(u))
+        n, p = m.n[u], m.v[u]
+        if turn is not None:                                                             # lets the return flange leave the surface in another direction
+            n = turn(p, n); w = np.zeros_like(m.v); w[u] = n; o = np.cross(t, w[b[:, 0]]); acc[:] = 0; np.add.at(acc, b[:, 0], o); np.add.at(acc, b[:, 1], o); o = acc[u]; o /= np.maximum(np.linalg.norm(o, axis=1), 1e-9)[:, None]
+        idx = -np.ones(len(m.v), int); idx[u] = np.arange(len(u))
         rings = [(p, n)]
         for a in (45, 90): 
             a = np.radians(a); rings.append((p+o*r*np.sin(a)-n*r*(1-np.cos(a)), n*np.cos(a)+o*np.sin(a)))
