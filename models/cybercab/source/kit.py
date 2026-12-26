@@ -44,7 +44,8 @@ class Mesh:
     def flip(s): return Mesh(s.v, -s.n, s.f[:, ::-1])
     def boundary(s):
         e = np.concatenate([s.f[:, [0, 1]], s.f[:, [1, 2]], s.f[:, [2, 0]]])
-        k = np.sort(e, 1); _, i, c = np.unique(k, axis=0, return_index=True, return_counts=True)
+        _, w = np.unique(np.round(s.v, 6), axis=0, return_inverse=True); w = w.ravel()                    # two halves joined along a sharp line count as one skin
+        k = np.sort(w[e], 1); _, i, c = np.unique(k, axis=0, return_index=True, return_counts=True)
         b = e[i[c == 1]]
         return b[~((s.v[b[:, 0], 1] < 1e-6) & (s.v[b[:, 1], 1] < 1e-6))]
     def panel(s, depth=.012, r=.0016, up=0.):
