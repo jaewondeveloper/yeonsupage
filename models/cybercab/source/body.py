@@ -93,14 +93,6 @@ def edges(M):
         x, y, z = p.T
         for _ in range(40): x = SH.tail_x(y, z); z = .5*z+.5*SH.top(x, y)
         return st([x, y, z], 1)
-    A, B = (lambda x, y, z: SH.parts(x, y, z)[0]), (lambda x, y, z: SH.parts(x, y, z)[1])
-    def both_(p, h=3e-4):                                                                 # onto the line where the pillar foot lands on the wing
-        for _ in range(8):
-            J = np.stack([np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*h], 1)/(2*h) for f in (A, B)], 1); F_ = np.stack([A(*p.T), B(*p.T)], 1); p = p-np.einsum('nij,nj->ni', np.linalg.pinv(J, rcond=.05), F_)
-        return p
-    def land(x, y, z):
-        k = np.nonzero((x > .10) & (x < .80) & (y > .55) & (z > .75) & (np.abs(A(x, y, z)-B(x, y, z)) < .02))[0]; o = np.zeros(len(x), bool); p = np.stack([x, y, z], 1)[k]; N_ = [(lambda g: g/np.linalg.norm(g, axis=1)[:, None])(np.stack([f(*(p+d).T)-f(*(p-d).T) for d in np.eye(3)*3e-4], 1)) for f in (A, B)]; o[k] = np.linalg.norm(N_[0]-N_[1], axis=1) > .22; return o
-    M = crisp(M, lambda x, y, z: off((x > .05) & (x < .85) & (y > .50) & (z > .70), A(x, y, z)-B(x, y, z)+2e-5), land, both_, A, B)
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .75), U(x, y, z)-T(x, y, z)), lambda x, y, z: (y <= K(z)+3e-4) & (np.maximum(U(x, y, z), T(x, y, z)) > -.02), lip, T, U)
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .18) & (y > .5), (y-SH.flank(x, z, 'low'))-T(x, y, z)), lambda x, y, z: (z <= Zk+3e-4) & (z > .30), lambda p: st([SH.tail_x(K(p[:, 2]), p[:, 2]), K(p[:, 2]), p[:, 2]], 1), T, lambda x, y, z: y-SH.flank(x, z, 'low'))
     M = crisp(M, lambda x, y, z: off((x > 1.97) & (x < SH.XC+.02) & (z > .87), y-R(np.minimum(x, SH.XC))), lambda x, y, z: (x > 2.03) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & (z > SH.crease(x)), lambda p: st([p[:, 0], R(p[:, 0]), SH.top(p[:, 0], R(p[:, 0]))], 1), U, SH.cabin_side)
@@ -127,7 +119,7 @@ def build(res=.012):
     # Lines on the upper surfaces are single smooth curves in plan that share their end points, so they always meet in one spot.
     good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array([.381, .735])                              # C0: windscreen base corner
     xc = lambda y: C0[0]-.128*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
-    hh = good('front', CV.HEADER); hc = np.polyfit(np.abs(hh[:, 1])**2, hh[:, 0], 1); xh = lambda y: np.polyval(hc, np.abs(y)**2)      # its top edge
+    xh = lambda y: 1.135-.115*(1-(np.abs(y)/.555)**2)          # its top edge: a shallow arc, as on the straight-down picture
     e = good('front', CV.PILLAR_IN); A = np.stack([e[:, 0]-C0[0], (e[:, 0]-C0[0])**2], 1); ec = np.linalg.lstsq(A, e[:, 1]-C0[1], rcond=None)[0]; C1 = np.array([1.13, .555])
     ye = lambda x: (lambda t: C0[1]+ec[0]*t+ec[1]*t*t)(np.clip(np.asarray(x, float), .2, 1.45)-C0[0])                                 # its side edge
     for _ in range(40): C1 = np.array([float(xh(C1[1])), float(ye(C1[0]))])
@@ -201,8 +193,14 @@ def build(res=.012):
     for st in CV.SCRIPT:
         q = resample(np.array(st, float), 24); yv = (q[:, 0]-1178)*.52/250; xv = 3.18+(q[:, 1]-1108)*.52/250; zv = SH.top(xv, yv); pp = np.stack([xv, yv, zv], 1); nn = nrm(np.abs(pp))*np.stack([0*yv+1, np.where(yv < 0, -1., 1), 0*yv+1], 1); f = field(*pp.T); ts.append(tube(pp-nn*(f-.0012)[:, None], 0.0078, 6, squash=(1, .10), up=nn))
     raw('Hatch/script', merge(ts), 'decal')
-    on = lambda y, d, h: (lambda X: np.stack([X, y, SH.top(X, y)+h], 1))(xc(y)+d); yb = np.linspace(-.06, .60, 40); raw('Windscreen/wiper_blade', tube(on(yb, .050, .011), .0055, 8, squash=(1, 1.5)), 'black_plastic')
-    ya = np.linspace(-.24, .27, 30); raw('Windscreen/wiper_arm', tube(on(ya, .022+.026*sstep(ya, -.24, .27), .017+.006*np.sin(np.linspace(0, np.pi, 30))), .0062, 8, squash=(1.5, .7)), 'black_plastic'); raw('Windscreen/wiper_pivot', rbox(on(np.array([-.245]), .020, .010)[0], [.016, .020, .010], .008, 4), 'black_plastic')
+    # two wipers as on an ordinary car: parked low on the glass, the driver's longer one in front, both sweeping the same way
+    on = lambda y, d, h: (lambda X: np.stack([X, y, SH.top(X, y)+h], 1))(xc(y)+d)
+    for n, p, y0, y1, d0 in (('driver', -.545, -.500, .130, .052), ('passenger', -.020, .060, .560, .040)):
+        yb = np.linspace(y0, y1, 44); ym = y0+.50*(y1-y0); rub = on(yb, d0, .0055); spine = on(yb, d0+.001, .0135); w = np.clip(np.minimum(yb-y0, y1-yb)/.05, .25, 1)
+        raw(f'Wipers/{n}_blade', merge([tube(rub, .0022, 6, squash=(.8, 2.2)), tube(spine, .0060*w, 8, squash=(1.5, .75))]), 'black_plastic')
+        ya = np.linspace(p, ym, 30); u = (ya-p)/(ym-p); da = .012+(d0-.010)*sstep(u, .05, 1.)
+        arm = on(ya, da, .016+.011*np.sin(np.pi*np.clip(u*1.05, 0, 1))**.8+.004*u); raw(f'Wipers/{n}_arm', tube(arm, .0085-.0032*u, 8, squash=(1.35, .60)), 'black_plastic')
+        c_ = arm[-1]; raw(f'Wipers/{n}_clip', rbox(c_-[0, 0, .003], [.0075, .022, .0065], .003, 4), 'black_plastic'); q_ = on(np.array([p]), .012, .010)[0]; raw(f'Wipers/{n}_pivot', rbox(q_, [.015, .015, .012], .007, 5), 'black_plastic')
     # ---- wheel-house liners
     for k, (cx, cz, r_) in enumerate(ARCH):
         th = np.linspace(-.42, np.pi+.42, 90); R_ = arch_r(th) if k == 0 else np.full(90, r_); cx, cz = (-.02, .36) if k == 0 else (cx, cz); X_, Z_ = cx+(R_+.004)*np.cos(th), cz+(R_+.004)*np.sin(th); lo, hi = np.full(90, .45), np.full(90, 1.0)

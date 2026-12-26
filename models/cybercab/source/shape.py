@@ -87,13 +87,13 @@ def nose_x(y, z):
 def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)**2)*(x < .5)+.010*sstep(-x, .50, .75)
 def parts(x, y, z):
-    """the two solids of the body: the lower car with bonnet and wings, and the cabin that stands on it. Both share one side wall, so the outside runs flush, while the pillar lands on the wing with a clean corner"""
+    """body skin: one side wall, and above it bonnet and cabin blended with a soft fillet, so the pillar flows into the wing"""
     a = np.abs(y); wall = smin((a-flank(x, z))*.92, (a-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20)))
-    lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0265*sstep(x, -.05, .55)
-    lower = kk*np.logaddexp(np.logaddexp(wall/kk, lid/kk), (nose_x(y, z)-x)/kk); cabin = smax(wall, (z-top(x, y))*.86, .004+.026*(1-sstep(x, 1.2, 1.95)))
-    return lower, cabin
+    lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0265*sstep(x, -.05, .55)-.0025*sstep(x, .55, 1.2)-.0062*sstep(x, 1.2, 1.95)
+    up_ = smin(lid+1.5*sstep(x, .5, 1.0), (z-top(x, y))*.86, .028+.052*sstep(a, .50, .72))
+    return kk*np.logaddexp(np.logaddexp(wall/kk, up_/kk), (nose_x(y, z)-x)/kk)
 def field(x, y, z):
-    lower, cabin = parts(x, y, z); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6); f = smax(f, x-tail_x(y, z), .006); return smax(f, belly(x)-z, .03)
+    f = smax(parts(x, y, z), x-tail_x(y, z), .006); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)

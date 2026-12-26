@@ -1,6 +1,6 @@
 # Tesla Cybercab (2026 production car) – 3-D model
 
-`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 285 separate parts, metres, y up. Not wired into any page.
+`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 290 separate parts, metres, y up. Not wired into any page.
 
 | Clip | What moves |
 |---|---|
