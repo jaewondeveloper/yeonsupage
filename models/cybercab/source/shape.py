@@ -25,27 +25,37 @@ F = {}
 def sstep(x, a, b): t = np.clip((np.asarray(x, float)-a)/(b-a), 0, 1); return t*t*(3-2*t)
 def smax(a, b, k): h = np.maximum(k-np.abs(a-b), 0)/k; return np.maximum(a, b)+h*h*h*k/6
 def smin(a, b, k): return -smax(-a, -b, k)
-Z0, SL = .908, .083                                       # shoulder line at the door's rear edge (x = 1.9) and its fall towards the nose
+def bend(x, y, deg):
+    """one smooth curve through hand-measured points (least squares, low order, so it cannot wobble)"""
+    c = np.polynomial.Polynomial.fit(x, y, deg); d = c.deriv(); lo, hi = x[0], x[-1]
+    return lambda t: c(np.clip(t, lo, hi))+d(lo)*np.minimum(np.asarray(t, float)-lo, 0)+d(hi)*np.maximum(np.asarray(t, float)-hi, 0)
+SHOULDER = bend([.40,.80,1.20,1.60,1.90,2.30,2.66,2.99,3.20,3.41], [.783,.816,.850,.884,.908,.929,.934,.926,.911,.887], 4)
 def crease(x):
-    """height of the shoulder line: dead straight along the door, one gentle arc over the rear wheel to the tail corner"""
-    u = np.maximum(np.asarray(x, float)-1.9, 0)/1.51; return Z0+SL*(x-1.9)+(.886-Z0-SL*1.51)*u**2.2
+    """height of the shoulder line: a single arc from the front door edge to the tail corner"""
+    return SHOULDER(x)
+EDGE = bend([.90,1.20,1.50,1.90,2.243,2.494,2.80,3.10,3.41], [.655,.626,.611,.602,.598,.604,.625,.657,.704], 4)
+def edge(x):
+    """plan line of the cabin edge: roof rail, hatch edge and tail corner are one curve"""
+    return EDGE(x)
+def belt(x):
+    """height of the glass base above the shoulder line"""
+    return .124+.225*np.maximum(np.asarray(x, float)-1.78, 0)**2.2
 def cy(x):
     """half width along the shoulder line; behind the rear wheel it closes in one steady curve to the tail corner"""
     return F['cy'](x)-.207*np.maximum(np.asarray(x, float)-2.5, 0)**5
-def edge(x):
-    """plan line of the edge between the hatch and the rear wing, from the glass tip to the tail corner"""
-    return np.polyval(EDGE, np.clip(x, 1.6, 3.45))
-EDGE = np.polyfit([2.243, 2.494, 3.41], [.586, .602, .706], 2)
+_T = np.linspace(.3, 3.7, 400)
 def lean(x, name):
-    """slope of the side above the shoulder: hand values along the door, and behind the glass exactly the one flat facet that joins shoulder and hatch edge"""
-    t = np.linspace(1.6, 3.6, 260); e = edge(t); g = (cy(t)-e)/np.maximum(top(t, e)-crease(t), .05); return F[name](x)+(np.interp(x, t, np.where(t > 3.3, 1.9, np.clip(g, .3, 1.9)))-F[name](x))*(sstep(x, 1.95, 2.42) if name == 'shc' else sstep(x, 1.62, 2.48))
+    """slopes of the side: shoulder facet ('shc') and glass plane ('glg'). The glass always lands on the cabin edge; behind it one facet joins shoulder and hatch edge"""
+    t = _T; e = edge(t); c = crease(t); zr = top(t, e); facet = np.where(t > 3.25, 1.9, np.clip((cy(t)-e)/np.maximum(zr-c, .05), .3, 3)); facet = -.12*np.logaddexp(-facet/.12, -1.9/.12); sh = F['shc'](t)+(facet-F['shc'](t))*sstep(t, 1.85, 2.75)
+    if name == 'shc': return np.interp(x, t, sh)
+    b = belt(t); g = np.clip((cy(t)-sh*b-e)/np.maximum(zr-c-b, .03), .2, 1.9); g = g+(sh-g)*sstep(t, 2.36, 2.56); return np.interp(x, t, F['glg'](t)+(g-F['glg'](t))*sstep(t, .55, 1.0))
 def flank(x, z):
     """half width of the body side: sill, door and shoulder facets"""
-    c = crease(x); y = cy(x); up = y+F['upa'](x)*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30)-.95*np.maximum(.50-z, 0)**2*(1-sstep(x, .0, 1.6)); u = np.clip((z-c)/np.maximum(F['roof'](x)-.05-c, .06), 0, 1); sh = y-lean(x, 'shc')*(z-c)+.032*u*(1-u)*sstep(x, 2.0, 2.5)*(1-sstep(x, 2.9, 3.35))
+    c = crease(x); y = cy(x); up = y+F['upa'](x)*(c-z); lo = F['lo'](x)+F['lob'](x)*(z-.30)-.95*np.maximum(.50-z, 0)**2*(1-sstep(x, .0, 1.6)); u = np.clip((z-c)/np.maximum(F['roof'](x)-.05-c, .06), 0, 1); sh = y-lean(x, 'shc')*(z-c)+.060*u*(1-u)*sstep(x, 1.7, 2.75)*(1-sstep(x, 2.8, 3.4))
     return smin(smin(up, lo, .16), sh, .020+.045*(1-sstep(x, .6, 2.3))+.13*(1-sstep(x, -.15, .75)))
 def glass(x, z):
     """side glass plane, hinged on the belt line: it always starts exactly where the door ends"""
-    c = crease(x); zb = c+.114; yb = cy(x)-lean(x, 'shc')*(zb-c); return yb-.25*sstep(x, 2.46, 2.95)-lean(x, 'glg')*(z-zb)-(lean(x, 'glg')+1.2)*.012*np.logaddexp(0, (c-z)/.012)
+    c = crease(x); zb = c+belt(x); yb = cy(x)-lean(x, 'shc')*(zb-c); return yb-.02*sstep(x, 2.55, 3.1)-lean(x, 'glg')*(z-zb)-(lean(x, 'glg')+1.2)*.012*np.logaddexp(0, (c-z)/.012)
 def top(x, y):
     """windscreen, roof and hatch"""
     a = np.abs(y); xs = x-F['sw'](x)*(a/.74)**2*(1-sstep(x, 1.0, 2.7)); return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
@@ -59,7 +69,7 @@ def tail_x(y, z): return F['tail'](z)-F['tailk'](z)*np.abs(y)**2.2
 def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)**2)*(x < .5)+.010*sstep(-x, .50, .75)
 def field(x, y, z):
     a = np.abs(y); side, lid = (a-flank(x, z))*.92, (z-bonnet(x, y))*.9; lower = smax(smax(side, lid, .05+.10*(1-sstep(x, .0, .8))), smax(side, nose_x(y, z)-x, .11), .012)          # one surface from the nose to the tail
-    cabin = smax(smin(lower, (a-glass(x, z))*.92, 3e-3+.027*sstep(lean(x, 'shc')-lean(x, 'glg'), .0, .34)), (z-top(x, y))*.86, .030); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
+    cabin = smax(smin(lower, (a-glass(x, z))*.92, 5e-3), (z-top(x, y))*.86, .030); f = smin(lower+1.5*sstep(x, .5, 1.0), cabin+.6*(1-sstep(x, -.45, -.10)), 1e-6+.030*sstep(.80-a, .0, .07)); f = smax(f, x-tail_x(y, z), .016); return smax(f, belly(x)-z, .03)
 def grad(p, h=4e-4):
     p = np.atleast_2d(p); g = np.empty_like(p, float)
     for i in range(3): d = np.zeros(3); d[i] = h; g[:, i] = field(*(p+d).T)-field(*(p-d).T)
