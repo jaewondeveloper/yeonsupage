@@ -97,6 +97,37 @@ end
 
 -- every opening part turns about the line between its two marker balls
 local body = find("Body_paint")
+
+-- the boot's gas struts: the cylinder stays on the car, the rod on the lid, and both keep pointing at each other
+local struts = {}
+for _, side in ipairs({ "L", "R" }) do
+	local a, b = find("Hinge_Strut_" .. side .. "_A"), find("Hinge_Strut_" .. side .. "_B")
+	local cylinder, rod = find("Strut_" .. side .. "_Cylinder"), find("Strut_" .. side .. "_Rod")
+	if body and a and b and cylinder and rod then
+		table.insert(struts, {
+			a = body.CFrame:PointToObjectSpace(a.Position),
+			b = body.CFrame:PointToObjectSpace(b.Position),
+			cylinder = cylinder,
+			rod = rod,
+			cylinderRest = body.CFrame:ToObjectSpace(cylinder.CFrame),
+			rodRest = body.CFrame:ToObjectSpace(rod.CFrame),
+		})
+	end
+end
+local function moveStruts(swing) -- swing: how the lid has moved, seen from the car
+	for _, s in ipairs(struts) do
+		local lid = swing:PointToWorldSpace(s.b)
+		local from, to = (s.b - s.a).Unit, (lid - s.a).Unit
+		local across = from:Cross(to)
+		local aim = CFrame.new()
+		if across.Magnitude > 1e-5 then
+			aim = CFrame.fromAxisAngle(across.Unit, math.acos(math.clamp(from:Dot(to), -1, 1)))
+		end
+		s.cylinder.CFrame = body.CFrame * CFrame.new(s.a) * aim * CFrame.new(-s.a) * s.cylinderRest
+		s.rod.CFrame = body.CFrame * CFrame.new(lid) * aim * CFrame.new(-s.b) * s.rodRest
+	end
+end
+
 for name, degrees in pairs(OPEN) do
 	local a, b, handle = find("Hinge_" .. name .. "_A"), find("Hinge_" .. name .. "_B"), find(name .. "_paint")
 	if body and a and b and handle then
@@ -114,6 +145,9 @@ for name, degrees in pairs(OPEN) do
 			local turned = body.CFrame * hinge * CFrame.fromAxisAngle(axis, math.rad(degrees * k))
 			for p, offset in pairs(moving) do
 				p.CFrame = turned * offset
+			end
+			if name == "Hatch" then
+				moveStruts(hinge * CFrame.fromAxisAngle(axis, math.rad(degrees * k)) * hinge:Inverse())
 			end
 		end)
 
