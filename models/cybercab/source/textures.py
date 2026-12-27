@@ -3,8 +3,8 @@ import numpy as np, os
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from PIL import Image, ImageDraw, ImageFont
-TILE = dict(leather=.110, carpet=.090, cloth=.040, plastic=.070, rubber=.080, paint=.160)          # metres per repeat
-USE = dict(leather='leather', stitch=None, seat_dark='leather', carpet='carpet', fabric='cloth', headliner='cloth', pillar='cloth', dash_light='plastic', belt='cloth', interior_dark='plastic', black_plastic='plastic', trim_black='plastic', dash_top='plastic', boot='plastic', rubber='rubber', paint='paint', wheel_gold='paint')
+TILE = dict(leather=.070, carpet=.090, cloth=.040, plastic=.070, rubber=.080, paint=.160)          # metres per repeat
+USE = dict(leather='leather', stitch=None, seat_dark='leather', carpet='carpet', fabric='cloth', headliner='cloth', pillar='cloth', dash_light='plastic', dash_band='plastic', belt='cloth', interior_dark='plastic', black_plastic='plastic', trim_black='plastic', dash_top='plastic', boot='plastic', rubber='rubber', paint='paint', wheel_gold='paint')
 R = np.random.default_rng(7); N = 512
 def soft(s, n=N): a = gaussian_filter(R.standard_normal((n, n)), s, mode='wrap'); return a/a.std()
 def cells(k, n=N):
@@ -44,13 +44,13 @@ def screen(w=1600, h=1010):
 def make(out, colours):
     """write every texture; -> {material: (colour file, normal file, strength, tile)}"""
     os.makedirs(out, exist_ok=True); f = lambda n: os.path.join(out, n); c = gaussian_filter(cells(1500), 1.1, mode='wrap'); pebble = 1-np.exp(-(c/.24)**1.2)+.03*soft(1.6)
-    H = dict(leather=(pebble, 1.9), carpet=(soft(1.3)*.55+soft(3)*.35, 2.6), plastic=(soft(1.6)+.5*soft(3.5), .28), rubber=(soft(1.1)+.4*soft(5), .22))
+    H = dict(leather=(.55*pebble+.10*soft(7), .75), carpet=(soft(1.3)*.55+soft(3)*.35, 2.6), plastic=(soft(1.6)+.5*soft(3.5), .28), rubber=(soft(1.1)+.4*soft(5), .22))
     y, x = np.mgrid[:N, :N]/N*2*np.pi*28; ov = np.sign(np.sin(x/2)*np.sin(y/2)); wv = np.where(ov > 0, np.abs(np.sin(x)), np.abs(np.sin(y)))+.12*soft(1.); H['cloth'] = (wv, 1.5)
     for n, (h, s) in H.items(): normal(h, s).save(f(n+'_normal.png'))
-    shade = dict(leather=.80+.28*pebble, carpet=np.clip(1+.34*(soft(1.1)*.7+soft(2.4)*.4), .35, 1.9), cloth=np.clip(.72+.40*wv, .5, 1.3), paint=np.clip(1+.045*soft(.8)+.020*soft(2.2), .8, 1.25)); o = {}
+    shade = dict(leather=.95+.06*pebble, carpet=np.clip(1+.34*(soft(1.1)*.7+soft(2.4)*.4), .35, 1.9), cloth=np.clip(.72+.40*wv, .5, 1.3), paint=np.clip(1+.045*soft(.8)+.020*soft(2.2), .8, 1.25)); o = {}
     for m, t in USE.items():
         if not t: continue
         cf = None
         if t in shade: cf = f(m+'_color.jpg'); tint(colours[m], shade[t]).save(cf, quality=90)
-        o[m] = (cf, f(t+'_normal.png') if t in H else None, dict(leather=.55, carpet=.9, cloth=.6, plastic=.5, rubber=.6).get(t, 1), TILE[t])
+        o[m] = (cf, f(t+'_normal.png') if t in H else None, (.16 if m in ('dash_light', 'dash_band', 'dash_top') else dict(leather=.30, carpet=.9, cloth=.6, plastic=.5, rubber=.6).get(t, 1)), TILE[t])
     screen().save(f('screen.jpg'), quality=93); return o
