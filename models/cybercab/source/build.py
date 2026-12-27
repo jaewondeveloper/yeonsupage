@@ -55,8 +55,8 @@ for n, (m, mt) in body.P.items():
 for sg, s in ((1, 'R'), (-1, 'L')):                                                       # gas struts: cylinder on the car, rod on the lid, both kept aimed at each other
     k = np.array([1, sg, 1]); w = opening.aim(0)[1]
     for n, p, a, par in (('strut_cylinder', opening.STRUT_A, w, 'Struts'), ('strut_rod', opening.STRUT_B, w, 'Hatch')):
-        e = asm(par); pr = [((0, .012), .008, 'black_plastic'), ((.012, .405), .0125, 'black_plastic')] if n == 'strut_cylinder' else [((-.365, -.010), .0070, 'steel'), ((-.012, .010), .010, 'steel')]
-        m = opening.merge([opening.cyl(np.array([q[0], 0, 0.]), np.array([q[1], 0, 0.]), r) for q, r, _ in pr]); o = bpy.data.objects.new(f'{par}_{n}_{s}', mesh(f'{par}_{n}_{s}', m, 'black_plastic')); o.parent = e; o.location = p*k-np.array(e.location); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (math.cos(-a/2), 0, math.sin(-a/2), 0); C.objects.link(o); tot += len(m.f)
+        e = asm(par)
+        m = opening.spun(opening.CYLINDER if n == 'strut_cylinder' else opening.ROD, np.zeros(3), np.array([1., 0, 0])); o = bpy.data.objects.new(f'{par}_{n}_{s}', mesh(f'{par}_{n}_{s}', m, 'black_plastic')); o.parent = e; o.location = p*k-np.array(e.location); o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = (math.cos(-a/2), 0, math.sin(-a/2), 0); C.objects.link(o); tot += len(m.f)
 G = asm('Wheels'); WM = {ax: {k: mesh(f'wheel{ax}_{k}', *v) for k, v in W.items()} for ax, W in mech.WHEELS.items()}
 for n, x, s, y, z in (('FL', 0, -1, .728, RF), ('FR', 0, 1, .728, RF), ('RL', WB, -1, .728, RR), ('RR', WB, 1, .728, RR)):
     h = empty('wheel_'+n, G, (x, s*y, z)); sp = empty('wheel_'+n+'_spin', h)

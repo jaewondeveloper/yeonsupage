@@ -7,7 +7,7 @@ from shape import sstep, smax, smin, nrm
 REG = {}                                                                                  # regions and skins handed over by body.build
 DOOR_O, DOOR_U, DOOR_DEG = np.array([.4248, .7668, .8484]), np.array([.5823, -.4144, .6994]), 74.5
 HATCH_O, HATCH_DEG = np.array([2.165, 0, 1.274]), 58
-STRUT_A, STRUT_B = np.array([2.415, .550, 1.116]), np.array([2.885, .548, 1.021])          # gas strut: ball on the car, ball on the hatch (closed)
+STRUT_A, STRUT_B = np.array([2.415, .550, 1.124]), np.array([2.885, .548, 1.021])          # gas strut: ball on the car, ball on the hatch (closed)
 def weld(m, nd=6):
     _, i, w = np.unique(np.round(m.v, nd), axis=0, return_index=True, return_inverse=True); f = w.ravel()[m.f]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]; return Mesh(m.v[i], m.n[i], f)
 def renorm(m):
@@ -127,10 +127,13 @@ def build(add, raw, res):
         add('Hatch/hinge_arm', merge([tube(a, .010, 10, squash=(1.8, .8)), cyl(o-[0, .020, 0], o+[0, .020, 0], .012), B([2.48, yy, float(SH.top(2.48, yy))-.049], [.050, .024, .003], .002, 2, 20)]), 'black_plastic', True); add('Body/hatch_hinge', merge([cyl(o+[0, k, 0], o+[0, k+.012, 0], .013) for k in (-.036, .024)]+[B(o+[-.032, 0, -.012], [.030, .036, .009], .004, 3)]), 'steel', True)
     zb = .494; raw('Body/hatch_striker', tube(CV_smooth([[3.350, -.018, zb], [3.350, -.018, zb+.030], [3.350, 0, zb+.036], [3.350, .018, zb+.030], [3.350, .018, zb]], 24), .0045, 10), 'steel'); raw('Body/striker_plate', B([3.350, 0, zb+.003], [.018, .040, .004], .003, 3), 'black_plastic')
     k = np.argmin(np.abs(m.v[:, 2]-.628)+np.abs(m.v[:, 1])); raw('Hatch/latch', B(m.v[k]+[-.004, 0, 0], [.012, .045, .028], .004, 3), 'steel')
-    k = np.linalg.norm((m.v-STRUT_B)*[1, 1, .2], axis=1).argmin(); q, n = m.v[k], m.n[k]          # both ends sit on a plate: one on the lid trim, one on the wall of the frame
-    add('Hatch/strut_ball', merge([place(rbox([0, 0, 0], [.024, .016, .0035], .003, 3), q+n*.0015, n, up=(0, 1, 0)), tube(np.array([q-n*.004, (q+STRUT_B)/2+[0, .008, 0], STRUT_B+[0, .017, 0]]), .0065, 10), cyl(STRUT_B+[0, -.011, 0], STRUT_B+[0, .020, 0], .0075)]), 'black_plastic', True)
-    F_ = P_frame.v[P_frame.v[:, 1] > 0]; q = F_[np.linalg.norm((F_-STRUT_A)*[1, 1, .3], axis=1).argmin()]
-    add('Body/strut_ball', merge([rbox([STRUT_A[0], STRUT_A[1]+.012, q[2]+.004], [.024, .020, .007], .003, 3), tube(np.array([[STRUT_A[0], STRUT_A[1]+.020, q[2]-.002], STRUT_A+[0, .020, .002]]), .0075, 10), cyl(STRUT_A+[0, -.011, 0], STRUT_A+[0, .026, 0], .0075)]), 'black_plastic', True)
+    # gas strut joints. On the lid: a round foot flat on the trim and a ball stud straight out of it, into the socket on the rod
+    def rest(v, nn, p):          # the spot of a surface nearest to p, and its direction averaged over a thumb's width
+        d = np.linalg.norm(v-p, axis=1); k = d.argmin(); n = nn[np.linalg.norm(v-v[k], axis=1) < .016].mean(0); n /= np.linalg.norm(n); n = n*np.sign((p-v[k])@n); return p-n*((p-v[k])@n), n
+    q, n = rest(m.v, m.n, STRUT_B); L_ = np.linalg.norm(STRUT_B-q)
+    add('Hatch/strut_ball', spun([(-.0040, 0), (-.0040, .0190), (.0020, .0190), (.0034, .0176), (.0040, .0150), (.0046, .0090), (.0060, .0068), (.0080, .0062), (L_-.0060, .0062), (L_-.0040, .0074), (L_, .0084), (L_+.0050, .0068), (L_+.0082, .0025), (L_+.0084, 0)], q, n), 'black_plastic', True)
+    # on the car: the same round foot on the frame, shaped into a cup that holds the socket of the cylinder
+    v_ = P_frame.v[:, 1] > .40; q, n = rest(P_frame.v[v_], P_frame.n[v_], STRUT_A); add('Body/strut_ball', spun([(-.0080, 0), (-.0080, .0195), (.0050, .0195), (.0064, .0182), (.0074, .0160), (.0088, .0146), (.0104, .0138), (.0112, .0128), (.0104, .0110), (.0060, 0)], q, n), 'black_plastic', True)
     # ================ lining: one closed cavity, then opened where glass, doors and lid are
     def cav(x, y, z):
         f = SH.field(x, y, z)+.092-.050*sstep(z, 1.02, 1.20); f = smax(f, np.abs(y)-.648-.14*sstep(z, .30, .43), .02); f = smax(f, x-(1.850+.200*(z-.50)), .090); f = smax(f, .505-.215*sstep(z, .66, .80)-x, .075); f = smax(f, .246-z, .030); return smax(f, -house(x, y, z)+.020, .035)
@@ -169,6 +172,14 @@ def ceiling(x, y):
     x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); a, b = ceiling_ends(y); L = b-a; u = np.clip((x-a)/L, 0, 1); p, q = SH.top(a, y)-.0056, head(b); s = (head(b+.01)-q)/.01*L
     z = p*(1+2*u)*(1-u)**2+q*u*u*(3-2*u)+s*u*u*(u-1); return np.where(x < b, np.minimum(z, SH.top(x, y)-.0056-.0270*sstep(u, .03, .26)), head(np.maximum(x, b)))
 def CV_smooth(p, n): import curves; return curves.smooth(np.array(p, float), n)
+def mech_crease(m, a): from mech import crease; return crease(m, a)
+def spun(p, o, u, k=36):
+    """body of revolution: profile (distance along u from o, radius)"""
+    u = np.asarray(u, float)/np.linalg.norm(u); e = np.cross(u, [0, 0, 1.] if abs(u[2]) < .8 else [1., 0, 0]); e /= np.linalg.norm(e); f = np.cross(u, e); t = np.linspace(0, 2*np.pi, k, endpoint=False); c = np.outer(np.cos(t), e)+np.outer(np.sin(t), f)
+    m = grid(np.stack([np.asarray(o)+u*a+c*max(r, 1e-6) for a, r in p]), False, True); d = m.v-np.asarray(o); d = d-np.outer(d@u, u); m = m if (m.n*d).sum() > 0 else m.flip(); return mech_crease(m, 38)
+# the strut itself, along +x from its ball: cylinder with a socket at the car's end, rod with a socket at the lid's end
+CYLINDER = [(-.0118, 0), (-.0112, .0040), (-.0085, .0085), (-.0040, .0112), (.0010, .0118), (.0070, .0112), (.0120, .0088), (.0165, .0080), (.0200, .0080), (.0215, .0110), (.0230, .0125), (.3960, .0125), (.4000, .0120), (.4030, .0104), (.4050, .0100), (.4050, .0060)]
+ROD = [(-.3650, 0), (-.3650, .0068), (-.0260, .0068), (-.0235, .0082), (-.0170, .0086), (-.0120, .0100), (-.0070, .0114), (-.0010, .0118), (.0040, .0112), (.0085, .0085), (.0112, .0040), (.0118, 0)]
 def aim(deg):
     """strut at a given hatch angle: (ball on the lid, pitch about y) in car coordinates"""
     a = np.radians(deg); d = STRUT_B-HATCH_O; b = np.array([HATCH_O[0]+d[0]*np.cos(a)-d[2]*np.sin(a), STRUT_B[1], HATCH_O[2]+d[0]*np.sin(a)+d[2]*np.cos(a)]); v = b-STRUT_A; return b, np.arctan2(v[2], v[0])
