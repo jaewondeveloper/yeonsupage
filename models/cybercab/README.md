@@ -1,6 +1,6 @@
 # Tesla Cybercab (2026 production car) – 3-D model
 
-`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 356 separate parts, metres, y up. Not wired into any page.
+`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 360 separate parts, metres, y up. Not wired into any page.
 
 | Clip | What moves |
 |---|---|
@@ -29,7 +29,7 @@ Published 4,475 x 1,753 x 1,407 mm and 145 mm ground clearance. The 2,667 mm whe
 - `source/check_skin.py` compares every piece of visible skin with the true surface and lists small flaws.
 - `source/textures.py` draws every texture from scratch (leather, carpet, cloth, plastic grain, metallic paint, the picture on the screen); they are inside the GLB, mapped at true size.
 - `source/export_doors.py car.blend doors.glb doors.blend` writes a file with three looping clips, doors, wipers and seats, without Draco so that any viewer plays it. `source/thin.mjs` reduces hidden parts and leaves painted panels exact.
-- `cybercab_roblox.glb` + `CybercabDoors.lua` for Roblox Studio: about 400,000 triangles in 125 meshes, the largest 15,000, because Studio crushes any mesh above 20,000. Import with Scale Unit = Meter, put the script inside the model, press E at a door or the boot R for the wipers and T at a seat. The front light line is three parts (`Light_Line_L`, `_Centre`, `_R`, parted at the bonnet joints), the square lamps are `Light_Squares_L` and `_R`. Written by `source/roblox.mjs`; hidden mechanics are left out, the boot's gas struts are in and follow the lid.
+- `cybercab_roblox.glb` + `CybercabDoors.lua` for Roblox Studio: about 402,000 triangles in 136 meshes, the largest 15,000, because Studio crushes any mesh above 20,000. Import with Scale Unit = Meter, put the script inside the model, press E at a door or the boot R for the wipers and T at a seat. The front light line is three parts (`Light_Line_L`, `_Centre`, `_R`, parted at the bonnet joints), the square lamps are `Light_Squares_L` and `_R`. Written by `source/roblox.mjs`; hidden mechanics are left out, the boot's gas struts are in and follow the lid. Lamps are separate parts on the left and right (`_L`, `_R`): `Headlight_Cover_glass`, `Headlight_Housing`, `Headlight_Bezels`, `Light_Squares`, `Light_Line` (with `_Centre`), `Side_Marker`, `Rear_Reflector_Red`, `Rear_Light_White`, `Hatch_light_red`, `Hatch_light_channel`.
 - `python source/build.py .012 cybercab.blend`, then `python source/export_glb.py cybercab.blend out.glb` (needs `bpy` 4.5, `scipy`, `scikit-image`).
 
 The reference photographs are not included. Tesla and Cybercab are trademarks of Tesla, Inc.; this is an unofficial fan model.

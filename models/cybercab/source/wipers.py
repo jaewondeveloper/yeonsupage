@@ -3,7 +3,7 @@ import numpy as np, shape as SH
 from scipy.optimize import least_squares
 SET = dict(driver=(-.545, -.500, .130, .052), passenger=(-.020, .060, .560, .040))          # pivot y, blade from y to y, distance from the glass base
 DEG = dict(driver=84, passenger=84); N = 13; _C = {}
-xc = lambda y: SH.FOOT[0]-SH.COWL*(1-(np.abs(y)/SH.FOOT[1])**2.2)
+xc = SH.foot
 on = lambda y, d, h: (lambda X: np.stack([X, y, SH.top(X, y)+h], 1))(xc(y)+d)
 def turn(v, a, t):
     """rotate vectors v by angle t (radians) about unit axis a"""

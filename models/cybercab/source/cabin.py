@@ -59,10 +59,18 @@ def build(add, raw):
     raw('Interior/screen_body', B([X0, 0, Z0], [.0070, .2288, .147], .0045, 4, -8), 'gloss_black'); raw('Interior/screen', flat(np.array([at(u, w, .0004) for u, w in ((-.2225, -.1400), (.2225, -.1400), (.2225, .1412), (-.2225, .1412))]), [[0, 1, 2], [0, 2, 3]]), 'screen')
     raw('Interior/screen_stem', B([.835, 0, .805], [.045, .055, .030], .008, 3), 'interior_dark')
     # ================ overhead: console with camera and lamp, two visors
-    raw('Interior/overhead_console', pad([(1.370, 1.292), (1.200, 1.268), (1.075, 1.236), (.990, 1.206)], [.098, .106, .100, .078], [.018, .028, .030, .024], e=.026, n=4), 'headliner')
-    raw('Interior/overhead_lamp', B([1.205, 0, 1.2385], [.014, .062, .003], .0028, 3, -12), 'lamp_white'); raw('Interior/stop_button', B([1.2035, 0, 1.2360], [.007, .018, .0022], .002, 2, -12), 'dash_trim'); raw('Interior/stop_mark', B([1.2030, 0, 1.2340], [.0028, .0050, .0006], .0004, 2, -12), 'reflector_red')
-    raw('Interior/camera_panel', B([1.055, 0, 1.2045], [.022, .040, .0035], .003, 3, -20), 'gloss_black'); raw('Interior/cabin_camera', B([1.052, 0, 1.2015], [.0055, .0055, .0035], .0025, 3, -20), 'lens')
-    add('Interior/visor', pad([(1.268, 1.2660), (1.180, 1.2515), (1.092, 1.2230)], .188, .0068, e=.010, n=6, crown=0, y0=.302, N=30), 'headliner', True); add('Interior/visor_pin', merge([tube(np.array([[1.258, a, 1.2665-.016*(a-.1)], [1.258, b, 1.2665-.016*(b-.1)]]), .0045, 8) for a, b in ((.104, .122), (.482, .512))]), 'pillar', True)
+    from opening import ceiling
+    def blister(x0, x1, half, depth, y0=0., n=5., ends=(.030, .030), N=60, m=49):
+        """a body that grows out of the ceiling: underside `depth(x)` below it, rounded towards all sides, its rim sunk into the ceiling"""
+        t = (1-np.cos(np.linspace(0, np.pi, N)))/2; x = x0+(x1-x0)*t; q = np.sqrt(np.clip(1-(1-np.clip((x-x0)/ends[0], 0, 1))**2, 0, 1))*np.sqrt(np.clip(1-(1-np.clip((x1-x)/ends[1], 0, 1))**2, 0, 1)); th = np.linspace(0, np.pi, m); c = np.cos(th); u = np.sign(c)*np.abs(c)**(2/n); w = np.sin(th)**(2/n)
+        Y = y0+(half(x)*(.90+.10*q))[:, None]*u; X = np.repeat(x[:, None], m, 1); g = grid(np.stack([X, Y, ceiling(X, Y)+.003-(q*depth(x)+.003)[:, None]*w], 2)); return g if g.n[:, 2].mean() < 0 else g.flip()
+    deep = lambda x: np.interp(x, [.985, 1.06, 1.20, 1.30, 1.42], [.052, .056, .047, .034, .012]); raw('Interior/overhead_console', blister(.992, 1.415, lambda x: np.interp(x, [.99, 1.10, 1.42], [.084, .102, .096]), deep, ends=(.034, .090)), 'headliner')
+    def under(x, dx, dy, h, r, mat, name, lift=0.):          # fittings lie flush on the slanting underside of the console
+        z = lambda x: float(ceiling(np.array([x]), np.array([0.]))[0]-deep(x)); a = np.degrees(np.arctan2(z(x+.01)-z(x-.01), .02)); raw(name, B([x, 0, z(x)-lift], [dx, dy, h], r, 3, -a), mat)
+    under(1.205, .014, .062, .0030, .0025, 'lamp_white', 'Interior/overhead_lamp'); under(1.2035, .007, .018, .0022, .0018, 'dash_trim', 'Interior/stop_button', .0022); under(1.2030, .0028, .0050, .0008, .0004, 'reflector_red', 'Interior/stop_mark', .0043)
+    under(1.055, .022, .040, .0030, .0025, 'gloss_black', 'Interior/camera_panel'); under(1.052, .0055, .0055, .0030, .0022, 'lens', 'Interior/cabin_camera', .0018)
+    add('Interior/visor', blister(1.098, 1.268, lambda x: np.full(np.shape(x), .168), lambda x: np.full(np.shape(x), .0150), .288, 9., (.012, .012), 40, 61), 'headliner', True)          # folded up against the ceiling
+    ph = np.array([[1.2585, y, float(ceiling(np.array([1.258]), np.array([y]))[0])-.0085] for y in (.436, .452, .468)]); add('Interior/visor_pin', tube(ph, .0050, 10), 'pillar', True)
 def boot(add, raw):
     """ribbed front wall, floor ribs and the split sill of the closed luggage tub"""
     from mech import B

@@ -101,7 +101,7 @@ def weld(m, tol=7e-4):
         n, l = connected_components(coo_matrix((np.ones(len(b)), w[b].T), (w.max()+1,)*2), False); l = l[w]; hole = np.unique(l[b[:, 0]])
         for i in hole:
             k = np.nonzero(l == i)[0]
-            if np.ptp(m.v[k], axis=0).max() < .007: m.v[k] = m.v[k].mean(0)
+            if np.ptp(m.v[k], axis=0).max() < .012: m.v[k] = m.v[k].mean(0)
     alive(); return m
 def refine(m, lo, hi, times, bend=None):
     """halve the edges of every triangle inside a box, or several boxes at once; neighbours are split to match, so the skin stays closed. With `bend` only triangles whose surface turns by more than so many degrees are split, and the new points are put on the true surface"""
@@ -121,7 +121,7 @@ def corner_fan(m, q):
     """the point where lid, tail and wing meet: the tangled bits round it are replaced by a clean fan of flat pieces"""
     best = None
     for r in np.arange(.008, .0171, .001):
-        k = (np.linalg.norm(m.v-q, axis=1) < r)[m.f].any(1); h = Mesh(m.v, m.n, m.f[~k]).compact(); b = h.boundary()
+        k = (np.linalg.norm(m.v-q, axis=1) < r)[m.f].any(1); h = Mesh(m.v, m.n, m.f[~k]).compact(); b = h.boundary(); b = b[np.linalg.norm(h.v[b].mean(1)-q, axis=1) < .04] if len(b) else b
         if not len(b): continue
         p, n = h.v[b], h.n[b]; c = n.mean(1); c /= np.linalg.norm(c, axis=1)[:, None]; L = len(b)
         a = np.cross(p[:, 0]-p[:, 1], q-p[:, 1]); w = ((a*c).sum(1)/np.maximum(np.linalg.norm(a, axis=1), 1e-12)).min()                    # how well the pieces lie in their own surface
@@ -141,6 +141,8 @@ def edges(M):
     M = weld(crisp(M, lambda x, y, z: off((x > .70) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > .72) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (x < 2.03) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0])-SH.tuck(p[:, 0], SH.crease(p[:, 0])), SH.crease(p[:, 0])], 1), lambda x, y, z: y+SH.tuck(x, z)-SH.flank(x, z, 'low'), lambda x, y, z: y+SH.tuck(x, z)-SH.flank(x, z, 'up'), w=lambda x: sstep(x, .80, 1.35), soft=lambda p: st([p[:, 0], SH.flank(p[:, 0], p[:, 2])-SH.tuck(p[:, 0], p[:, 2]), p[:, 2]], 1)))
     ex = np.linspace(-.76, 1.02, 500); ez = SH.front_edge_z(ex); E = lambda x: np.interp(x, ex, ez)          # bonnet joint and pillar: one crisp line from the lamp to the roof
     M = weld(crisp(M, lambda x, y, z: off((x < 1.02) & (z > .50) & (y > .4), y-SH.front_edge(x)), lambda x, y, z: (x > -.738) & (x < 1.0) & (z > E(x)-.03), lambda p: st([p[:, 0], SH.front_edge(p[:, 0]), E(p[:, 0])], 1), lambda x, y, z: field(x, y, z, 'in'), lambda x, y, z: field(x, y, z, 'out')))
+    fz = lambda y: SH.top(SH.foot(y), y)          # the glass ends on the bonnet in one sharp line
+    M = weld(crisp(M, lambda x, y, z: off((x > .15) & (x < .60) & (z > .80) & (y < SH.front_edge(x)+2e-4), x-SH.foot(y)), lambda x, y, z: (y < SH.FOOT[1]-.001) & (z > .84), lambda p: st([SH.foot(p[:, 1]), p[:, 1], fz(p[:, 1])], 1), lambda x, y, z: field(x, y, z, 'lid'), lambda x, y, z: field(x, y, z, 'screen')))
     q = np.array([3.38, .7007, .899])
     for _ in range(60): q[0] = SH.tail_x(q[1], q[2]); q[2] = .5*q[2]+.5*SH.top(q[0], q[1])
     return corner_fan(M, q)
@@ -155,18 +157,20 @@ def slab(a, b, h, r):
 def camera(H=.023):
     """wing camera as in Tesla's own drawing: a painted three-sided pyramid standing on the wing, its rear side a black window with the round lens in it"""
     from scipy.interpolate import RectBivariateSpline as Sp
-    F, R, B, T = (np.array(CV.POD[k], float) for k in 'FRBP'); lo, hi = np.array([1355., 1006.]), np.array([1406., 1033.]); gu, gv = np.linspace(lo[0], hi[0], 9), np.linspace(lo[1], hi[1], 7)
-    G = hit('side', np.stack(np.meshgrid(gu, gv, indexing='ij'), -1).reshape(-1, 2)).reshape(9, 7, 3); G = [Sp(gu, gv, G[..., a], kx=3, ky=3) for a in range(3)]
+    F, R, B, T = (np.array(CV.POD[k], float) for k in 'FRBP'); lo, hi = np.array([1345., 994.]), np.array([1416., 1043.]); gu, gv = np.linspace(lo[0], hi[0], 13), np.linspace(lo[1], hi[1], 10)
+    G = hit('side', np.stack(np.meshgrid(gu, gv, indexing='ij'), -1).reshape(-1, 2)).reshape(13, 10, 3); G = [Sp(gu, gv, G[..., a], kx=3, ky=3) for a in range(3)]
     def side(q, a, b, c, bow):                                                              # 0 on the edge a-b of the base, 1 under the peak; the edges bow outwards a little
         e = b-a; L = np.linalg.norm(e); n = np.array([-e[1], e[0]])/L; n = n*np.sign((c-a)@n); f = lambda p: (p-a)@n+bow*(lambda t: 4*t*(1-t))(np.clip((p-a)@e/L**2, 0, 1)); return f(q)/f(T[None])[0]
-    def rise(q): f, t, r = side(q, F, B, R, .5), side(q, F, R, B, 2.0), side(q, R, B, F, .3); return -SH.smax(SH.smax(-f, -t, .30), -r, .14)
+    def rise(q): f, t, r = side(q, F, B, R, .5), side(q, F, R, B, .7), side(q, R, B, F, .3); return -SH.smax(SH.smax(-f, -t, .30), -r, .14)
     top = rise(T[None])[0]
     def skin(q, d=0.):                                                                     # point of the pyramid seen at pixel q in the side photograph
         g = np.stack([s_.ev(q[:, 0], q[:, 1]) for s_ in G], 1); g, _ = own(g, field, 2); o, r = cams.rays('side', Q['side'], q); return g-r*(H*rise(q)/top+d)[:, None]
-    ends = lambda a, b, n: a+(b-a)*(.5-.5*np.cos(np.pi*np.arange(n)/n))[:, None]; loop = np.vstack([ends(F, R, 46), ends(R, B, 40), ends(B, F, 40)]); S = np.linspace(0, 1, 30)[:, None, None]*1.10          # rays from the peak to the base, so every ridge runs along the mesh
+    ends = lambda a, b, n: a+(b-a)*(.5-.5*np.cos(np.pi*np.arange(n)/n))[:, None]; loop = np.vstack([ends(F, R, 46), ends(R, B, 40), ends(B, F, 40)]); up_ = np.array([(F-R)[1], -(F-R)[0]]); up_ *= np.sign(up_@(T-B))/np.linalg.norm(up_); k_ = .5-.5*np.cos(np.pi*np.arange(46)/46); loop[:46] += up_*(1.5+4.2*4*k_*(1-k_))[:, None]          # the narrow top face too must reach the wing: the peak sits only a millimetre under its edge
+    S = np.linspace(0, 1, 36)[:, None, None]*1.30          # rays from the peak to the base, so every ridge runs along the mesh
     q = T+(loop[None]-T)*S; nu, nv = q.shape[:2]; m = grid(skin(q.reshape(-1, 2)).reshape(nu, nv, 3), False, True); m = m if m.n[:, 1].mean() > 0 else m.flip(); tn = m.n[nv:2*nv].mean(0); m.n[:nv] = tn/np.linalg.norm(tn); p = m.v[m.f]; m.f = m.f[np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1) > 1e-12]
     px = lambda k: cams.project('side', Q['side'], k.v)                                    # pixels stay exact through every cut
-    m = m.split(-(rise(px(m))+.028))[0]; c = (T+R+B)/3; W = np.array([T+(c-T)*.20, R+(c-R)*.17, B+(c-B)*.20]); W = np.vstack([chaikin(np.array([W[0]+(W[2]-W[0])*.22, W[0], W[0]+(W[1]-W[0])*.20]), 4, closed=False), W[1:]]); w = lambda k: sdpoly(*px(k).T, W)
+    m = m.split(-(rise(px(m))+.028+.16*top))[0]          # its foot reaches 4 mm into the wing
+    c = (T+R+B)/3; W = np.array([T+(c-T)*.20, R+(c-R)*.17, B+(c-B)*.20]); W = np.vstack([chaikin(np.array([W[0]+(W[2]-W[0])*.22, W[0], W[0]+(W[1]-W[0])*.20]), 4, closed=False), W[1:]]); w = lambda k: sdpoly(*px(k).T, W)
     gold = m.split(-(w(m)-.22))[0]; pane = m.split(w(m))[0]; add('Fender/camera_housing', gold.panel(.0022, .0005), 'paint', True); add('Fender/camera_pane', pane.moved(-.0002).panel(.0016, .0004), 'gloss_black', True); add('Fender/camera_gap', m.split(w(m)-.7)[0].moved(-.0016), 'black_plastic', True)
     A, C, D = skin(np.array([T+(c-T)*.2, R+(c-R)*.17, B+(c-B)*.2])); n = np.cross(C-A, D-A); n /= np.linalg.norm(n); n *= np.sign(n[0]); e = skin((T+.235*(R-T)+.36*(B-T))[None])[0]; e1 = np.cross(n, [0, 0, 1.]); e1 /= np.linalg.norm(e1); e2 = np.cross(n, e1)
     def turned(p):                                                                          # (radius, height) profile spun about the lens axis
@@ -209,13 +213,13 @@ def build(res=.012):
     # ---- windscreen
     # Lines on the upper surfaces are single smooth curves in plan that share their end points, so they always meet in one spot.
     good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array(SH.FOOT)                              # C0: windscreen base corner
-    xc = lambda y: C0[0]-SH.COWL*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
+    xc = SH.foot                                                                           # base of the windscreen
     xh = lambda y: 1.135-.115*(1-(np.abs(y)/.555)**2)          # its top edge: a shallow arc, as on the straight-down picture
     C1 = np.array([1.13, .555]); ye = lambda x: SH.front_edge(np.clip(np.asarray(x, float), .2, 1.45))          # its side edge
     for _ in range(40): C1 = np.array([float(xh(C1[1])), float(ye(C1[0]))])
     L_ = C1-C0; e = good('front', CV.PILLAR_IN); print('screen corners', C0, C1.round(3), 'pillar edge off the photograph mm', np.abs(1000*(e[:, 1]-ye(e[:, 0]))).max().round(1))
-    sp = L_[1]/L_[0]; wf = lambda x, y, z: np.where((x < 1.5) & (z > .8), np.maximum(np.maximum(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp)), x-xh(y)), 9)
-    wi = lambda x, y, z: np.where((x < 1.5) & (z > .8), SH.smax(SH.smax(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp), .10), x-xh(y), .10), 9)
+    sp = L_[1]/L_[0]; wf = lambda x, y, z: np.where((x < 1.5) & (z > .8), np.maximum(np.maximum(xc(y)+.006-x, (y-ye(x))/np.hypot(1, sp)), x-xh(y)), 9)
+    wi = lambda x, y, z: np.where((x < 1.5) & (z > .8), SH.smax(SH.smax(xc(y)+.006-x, (y-ye(x))/np.hypot(1, sp), .10), x-xh(y), .10), 9)
     ws = cut(wf, .0022); fr, ws = ws.split(-(wi(*ws.v.T)+.022)); add('Windscreen/glass', ws.panel(.005, .0008), 'glass'); add('Windscreen/frit', fr.panel(.005, .0008), 'gloss_black')
     # ---- hatch, roof
     s = hit('top', CV.HATCH_SEAM); s = s[np.isfinite(s).all(1) & (s[:, 1] > .02)]; c = np.polyfit(s[:, 1]**2, s[:, 0], 1); seam = lambda y: np.polyval(c, y*y)
@@ -232,10 +236,10 @@ def build(res=.012):
     yl = np.linspace(0, .74, 40); cl = np.polyfit(yl[:36]**2, SH.top(SH.tail_x(yl[:36], .87), yl[:36]), 1); zl = lambda y: np.polyval(cl, np.asarray(y)**2)-.026; ze = lambda y: zl(y)-.050
     up, dn = hatch.split(zl(hatch.v[:, 1])-hatch.v[:, 2]); up2, dn = np.array([up, None], object), dn; up = up2[0]
     band, tail, _ = dn.cut(lambda x, y, z: ze(y)-z, .001); add('Hatch/skin', up.panel(.010, .002, turn=lambda p, n: lid_way(p, ZL[0])), 'paint'); add('Hatch/tail_panel', tail.panel(.0045, .0016, turn=lambda p, n: np.tile([1., 0, 0], (len(p), 1))), 'paint'); add('Hatch/band', band.moved(-.010).panel(.010, .001), 'gloss_black')
-    y = np.linspace(0, .676, 90); zz = ze(y)+.0075; x = SH.tail_x(y, zz); lb = np.stack([x-.002, y, zz], 1); add('Hatch/light_bar', tube(lb, .0052, 8, squash=(1, .8)), 'light_red'); add('Hatch/light_channel', tube(lb-[.006, 0, 0], .0085, 8), 'tail_dark')
+    y = np.linspace(0, .676, 90); zz = ze(y)+.0075; x = SH.tail_x(y, zz); lb = np.stack([x-.002, y, zz], 1); add('Hatch/light_bar', tube(lb, .0052, 8, squash=(1, .8)), 'light_red', True); add('Hatch/light_channel', tube(lb-[.006, 0, 0], .0085, 8), 'tail_dark', True)          # every lamp is a left and a right part
     # ---- nose
-    fx = lambda f: (lambda x, y, z: np.where(x < .2, f(x, y, z), 9)); BAR = np.vstack([CV.BAR_T, [(760, 408.5), (760, 413.75)], CV.BAR_B[::-1]]); bar = cut(fx(reg('front', BAR)), .0022); add('Lightbar/cover', bar.panel(.004, .0006), 'lamp_glass')
-    bi = bar.split(fx(reg('front', BAR))(*bar.v.T)+.0025)[0]; bed = merge([bi.moved(-.034), wall(bi.moved(-.003), .031)]); add('Lightbar/housing', bed, 'lamp_dark')
+    fx = lambda f: (lambda x, y, z: np.where(x < .2, f(x, y, z), 9)); BAR = np.vstack([CV.BAR_T, [(760, 408.5), (760, 413.75)], CV.BAR_B[::-1]]); bar = cut(fx(reg('front', BAR)), .0022); add('Lightbar/cover', bar.panel(.004, .0006), 'lamp_glass', True)
+    bi = bar.split(fx(reg('front', BAR))(*bar.v.T)+.0025)[0]; bed = merge([bi.moved(-.034), wall(bi.moved(-.003), .031)]); add('Lightbar/housing', bed, 'lamp_dark', True)
     tb = lambda u, t: np.interp(u, *CV.BAR_T.T)*(1-t)+np.interp(u, *CV.BAR_B.T)*t                                      # t = 0 upper edge, 1 lower edge
     u_ = 451.8+(600-451.8)*np.linspace(0, 1, 120); gl_ = hit('front', np.stack([u_, np.interp(u_, *CV.BAR_T.T)+2.3], 1)); gl_ = gl_-nrm(gl_)*.006          # daytime line hugging the upper edge
     for i, (u, w_) in enumerate(((541.5, 598.2), (551.5, 601.2), (561.5, 602.3), (572, 603.4), (583, 604.7), (596, 606.0))):          # lamp units, placed where the picture "low" shows them
@@ -269,7 +273,7 @@ def build(res=.012):
     def fl(p, n):
         k = np.abs(ht(*p.T)) < .0045; q = n.copy(); q[k] = lid_way(p[k], ZL[1]); return q/np.linalg.norm(q, axis=1)[:, None]
     add('Body/uniside', M.panel(turn=fl), 'paint', True)
-    bk = merge(backs); bk = bk.split(np.minimum(REG['aperture'](*bk.v.T), ht(*bk.v.T))-.012)[1]; f_ = field(*bk.v.T); bk.f = bk.f[(f_[bk.f] < -.0065).all(1) & (np.abs(bk.v[bk.f] - bk.v[bk.f][:, :1]).max((1, 2)) < .06)]; add('Body/shutline_backing', tidy(bk.compact(), .002), 'black_plastic')
+    bk = merge(backs); bk = bk.split(np.minimum(REG['aperture'](*bk.v.T), ht(*bk.v.T))-.012)[1]; f_ = field(*bk.v.T); bk.f = bk.f[(f_[bk.f] < -.0065).all(1) & (np.abs(bk.v[bk.f] - bk.v[bk.f][:, :1]).max((1, 2)) < .06)]; add('Body/shutline_backing', tidy(bk.compact(), .02), 'black_plastic')
     # ---- splitter lip and rear shelf
     def outline(z, rear, xe, n=90):
         """plan outline of the body at height z, from the centreline round the corner to station xe"""

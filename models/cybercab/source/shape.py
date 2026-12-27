@@ -15,11 +15,11 @@ C0 = dict(
  tail=([.20,.45,.70,.90,1.0], [3.5655,3.553,3.5405,3.5305,3.5255]), tailk=([.3,.9], [.325,.325]))
 C = {}
 COWL = .060                                                                     # how far the foot of the windscreen bows forward in the middle
-FOOT = (.331, .746)                                                             # corner of the windscreen, where the pillar meets the bonnet
+FOOT = (.376, .746)                                                             # corner of the windscreen, where the pillar meets the bonnet
 SEAM = [-.740, .527, .200, -.006]                                               # front end (x, y) of the bonnet joint, and its bow
-PILLAR = (-.289, .099)                                                          # course of the pillar's inner edge behind the corner
+PILLAR = (-.377, .196)                                                          # course of the pillar's inner edge behind the corner
 FX, FALL = np.array([-.74, -.45, -.15, .10, .33]), np.array([0.0, 0.51, 0.56, 0.8, 0.9])          # how steeply the wing falls away outside that line
-FILL, FADE = np.array([.018, .043, .10]), np.array([.36, .53])                  # crease between bonnet and pillar: sharp at the edge line, opening into a wide sweep down the side; and where the fall ends on the pillar
+FILL, FADE = np.array([.0015, .043, .10]), np.array([.36, .53])                  # crease between bonnet and pillar: sharp at the edge line, opening into a wide sweep down the side; and where the fall ends on the pillar
 HOLLOW = .027                                                                  # depth of the bonnet's hollow beside the ridge
 XC = 3.385
 def setp(V):
@@ -82,9 +82,13 @@ def corner(z):
     z = np.asarray(z, float); y = 0*z+.72
     for _ in range(50): y = .5*y+.5*flank(tail_x(y, z), z)
     return y
+def foot(y):
+    """line in plan where the glass comes straight down onto the bonnet and ends"""
+    return FOOT[0]-COWL*(1-(np.abs(y)/FOOT[1])**2.2)
+def lean_back(a): a = np.minimum(np.abs(a), .80); return .068*np.maximum(1-(a/.74)**2, 0)+(foot(a)-.2958-.1841*a**2.2)/.93          # puts the windscreen exactly on that line
 def top(x, y):
     """windscreen, roof and hatch"""
-    a = np.abs(y); r = (a/.74)**2; xs = x-F['sw'](x)*r*(1-sstep(x, 1.0, 2.7))-(.128-COWL)*np.maximum(1-r, 0)*.08*np.logaddexp(0, (1.15-x)/.08)/.85; return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
+    a = np.abs(y); r = (a/.74)**2; xs = x-F['sw'](x)*r*(1-sstep(x, 1.0, 2.7))-lean_back(a)*.08*np.logaddexp(0, (1.15-x)/.08)/.85; return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
 WX, WING = np.array([-.86, -.62, -.38, -.14, .10, .35]), np.array([[0.0020, 0.0102, 0.0163, 0.0104, -0.0020, -0.0139], [0.0031, 0.0057, 0.0055, 0.0099, 0.0167, 0.0214], [0.0119, 0.0305, 0.0459, 0.0514, 0.0301, 0.0000]])          # corrections in metres at six stations: whole width, crown of the wings, outer shoulder
 def wing_basis(a): return np.ones_like(a), sstep(a, .10, .60), sstep(a, .52, .86)
 def wing(x, a):
@@ -105,7 +109,7 @@ def belly(x): return .165+.095*sstep(x, 2.95, 3.25)-.050*np.exp(-((x+.395)/.085)
 def front_edge(x):
     """the one line that runs along the bonnet joint, turns at the windscreen corner and climbs the pillar: half width at x"""
     x = np.asarray(x, float); f, g, k, k2 = SEAM; p = lambda t: g+(FOOT[1]-g)*t+k*t*(1-t)+k2*t*(1-t)*(1-2*t)-.10*t**4*(1-t)
-    t = np.clip((x-f)/(FOOT[0]-f), -.2, 1); d = np.clip(x, -.2, 1.45)-FOOT[0]; a = p(t)+.05*np.maximum(x-FOOT[0], 0); b = FOOT[1]+PILLAR[0]*d+PILLAR[1]*d*d; return -.0035*np.logaddexp(-a/.0035, -b/.0035)          # the turn at the corner has a small radius
+    t = np.clip((x-f)/(FOOT[0]-f), -.2, 1); d = np.clip(x, -.2, 1.45)-FOOT[0]; a = p(t)+.05*np.maximum(x-FOOT[0], 0); b = FOOT[1]+PILLAR[0]*d+PILLAR[1]*d*d; return -.0010*np.logaddexp(-a/.0010, -b/.0010)          # the turn at the corner has a small radius
 def fall(x): return PchipInterpolator(FX, FALL)(np.clip(x, FX[0], FX[-1]))*(1-sstep(x, FADE[0], FADE[1]))
 CLIMB = .0
 TUCK, REACH = .030, 1.70
@@ -119,6 +123,7 @@ def parts(x, y, z, side=None):
     a = np.abs(y); b = a+tuck(x, z); wall = smin((b-flank(x, z))*.92, (b-glass(x, z))*.92, .005+.055*(1-sstep(x, .50, 1.20)))
     lid = (z-bonnet(x, y)-.227*np.clip((x+.35)/1.3, 0, .62)**2*sstep(a, .46, .92))*.9; kk = .0032+.0330*np.maximum(sstep(a, .52, .80), sstep(x, -.85, -.15))-.0205*sstep(x, -.35, .22)-.0040*sstep(x, .55, 1.2)-.0107*sstep(x, 1.35, 2.0)
     up_ = inn = smin(lid+1.5*sstep(x, .5, 1.0), (z-top(x, y))*.86, FILL[0]+FILL[1]*sstep(a-front_edge(x), 0, FILL[2])*(1-sstep(x, .75, 1.2)))
+    if side in ('lid', 'screen'): return lid if side == 'lid' else (z-top(x, y))*.86          # the two surfaces that meet at the foot of the glass, each on its own
     up_ = up_+.88*fall(x)*{None: lambda d: .002*np.logaddexp(0, d/.002), 'in': lambda d: 0*d, 'out': lambda d: d}[side](a-front_edge(x))
     f = kk*np.logaddexp(np.logaddexp(wall/kk, up_/kk), (nose_x(y, z)-x)/kk)
     if PATCH is None and side != 'in': return f
@@ -140,7 +145,7 @@ def front_edge_z(x):
     return a
 def sharp(p):
     """distance to the lines that are meant to be sharp: edge of bonnet and pillar, shoulder, roof edge, tail lip, tail corner"""
-    x, y, z = p.T; T = x-tail_x(y, z); U = z-top(x, y); d = np.full(len(x), 9.); d = np.where((x > -.75) & (x < 1.) & (z > .5), np.minimum(d, np.abs(y-front_edge(x))), d); d = np.where(x > .72, np.minimum(d, np.abs(z-crease(x))), d); d = np.where((x > 1.5) & (z > .87), np.minimum(d, np.abs(y-ridge(np.minimum(x, XC)))), d)
+    x, y, z = p.T; T = x-tail_x(y, z); U = z-top(x, y); d = np.full(len(x), 9.); d = np.where((x > -.75) & (x < 1.) & (z > .5), np.minimum(d, np.abs(y-front_edge(x))), d); d = np.where((x > .15) & (x < .60) & (z > .80) & (y < front_edge(x)), np.minimum(d, np.abs(x-foot(y))), d); d = np.where(x > .72, np.minimum(d, np.abs(z-crease(x))), d); d = np.where((x > 1.5) & (z > .87), np.minimum(d, np.abs(y-ridge(np.minimum(x, XC)))), d)
     d = np.where(x > 3.0, np.minimum(d, np.hypot(T, U)), d); return np.where(x > 3.0, np.minimum(d, np.hypot(T, y-corner(np.clip(z, .17, .95)))), d)
 GRIP, EVEN, NEAR, ROUND, TURN, UPTO, FAR, SHY, STORE, SPREAD = 2e4, 10., .09, .30, .10, .95, .50, .10, True, 30.
 def sweep(h=.010):
@@ -158,7 +163,7 @@ def sweep(h=.010):
     n = np.arange(nx*nz).reshape(nx, nz); N = nx*nz
     def rows(t, w): k = t[0].size; return coo_matrix((np.concatenate([np.full(q.size, c, float) for q, c in zip(t, w)]), (np.tile(np.arange(k), len(t)), np.concatenate([q.ravel() for q in t]))), (k, N)).tocsr()
     A = vstack([rows([n[:-2], n[1:-1], n[2:]], [STIFF, -2*STIFF, STIFF]), rows([n[:, :-2], n[:, 1:-1], n[:, 2:]], [1, -2, 1]), rows([n[:-1, :-1], n[1:, :-1], n[:-1, 1:], n[1:, 1:]], [2**.5, -2**.5, -2**.5, 2**.5]), rows([n[:-3], n[1:-2], n[2:-1], n[3:]], [-EVEN, 3*EVEN, -3*EVEN, EVEN]), rows([n[:, :-3], n[:, 1:-2], n[:, 2:-1], n[:, 3:]], [-EVEN, 3*EVEN, -3*EVEN, EVEN])])
-    on = (free | ~seen)[1:-1, 1:-1] & (XX < REAR+ROUND+rearward(ZZ))[1:-1, 1:-1] & (XX > FRONT+.05)[1:-1, 1:-1] & (ZZ < np.minimum(ez[:, None]-.004, UPTO))[1:-1, 1:-1] & ((XX < .47) | (ZZ < .87))[1:-1, 1:-1]; away = np.hypot(XX-FOOT[0]-.01, ZZ-.885)[1:-1, 1:-1][on]          # where the sheet must not be hollow, looked at in four directions
+    on = (free | ~seen)[1:-1, 1:-1] & (XX < REAR+ROUND+rearward(ZZ))[1:-1, 1:-1] & (XX > FRONT+.05)[1:-1, 1:-1] & (ZZ < np.minimum(ez[:, None]-.004, UPTO))[1:-1, 1:-1] & ((XX < .47) | (ZZ < .87))[1:-1, 1:-1]; away = np.hypot(XX-FOOT[0]-.01, ZZ-.893)[1:-1, 1:-1][on]          # where the sheet must not be hollow, looked at in four directions
     C = vstack([rows([n[1-a:nx-1-a, 1-b:nz-1-b][on], n[1:-1, 1:-1][on], n[1+a:nx-1+a, 1+b:nz-1+b][on]], [1/w, -2/w, 1/w]) for a, b, w in ((1, 0, 1), (0, 1, 1), (1, 1, 2), (1, -1, 2))]).tocsr()
     j = np.clip(((ez-Z[0])/h).astype(int), 0, nz-2); t = (ez-Z[0])/h-j; k = np.arange(nx); E = coo_matrix((np.r_[1-t, t], (np.r_[k, k], np.r_[n[k, j], n[k, j+1]])), (nx, N)).tocsr(); c = n[seen]; P_ = coo_matrix((np.ones(len(c)), (np.arange(len(c)), c)), (len(c), N)).tocsr(); G_ = diags(grip[seen]); least = lo[seen]; tie = np.where(XX[seen] < .20, least-.002, np.where(XX[seen] < .47, 0, least)); q_ = (tie > 0) & ((ez[:, None]-ZZ)[seen] > NEAR)
     K = A.T@A+GRIP*E.T@E+P_.T@G_@P_; r = GRIP*E.T@ey+P_.T@(G_@least); opt = clarabel.DefaultSettings(); opt.verbose = False; opt.max_iter = 60

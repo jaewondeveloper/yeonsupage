@@ -5,7 +5,7 @@ from kit import *
 from scipy.spatial import cKDTree
 from shape import sstep, smax, smin, nrm
 REG = {}                                                                                  # regions and skins handed over by body.build
-DOOR_O, DOOR_U, DOOR_DEG = np.array([.4233, .7657, .8490]), np.array([.5895, -.4190, .6906]), 74.5
+DOOR_O, DOOR_U, DOOR_DEG = np.array([.4248, .7668, .8484]), np.array([.5823, -.4144, .6994]), 74.5
 HATCH_O, HATCH_DEG = np.array([2.165, 0, 1.274]), 58
 STRUT_A, STRUT_B = np.array([2.415, .550, 1.116]), np.array([2.885, .548, 1.021])          # gas strut: ball on the car, ball on the hatch (closed)
 def weld(m, nd=6):
@@ -140,8 +140,10 @@ def build(add, raw, res):
     # light trim: a band round the doorway and the windscreen pillar growing out of it
     def rim_(t, o, dy): r = rad(t)+o; x, z = c0[0]+r*np.cos(t), c0[1]+r*np.sin(t); return np.stack([x, deep(z)-.55*SH.tuck(x, z)+dy, z], 1)
     edge = ((.045, -.054), (.024, -.052), (.008, -.046), (-.0015, -.034), (-.0045, -.018), (-.0035, -.004)); tb = np.linspace(-.02, np.pi-1.44, 150); tb = tb[rim_(tb, 0, 0)[:, 2] > np.where(tb < 1.4, 1.135, .865)]
-    bd = grid(np.stack([rim_(tb, o, d) for o, d in ((.084, -.020), (.080, -.044), (.066, -.052))+edge])); bd = bd if bd.n[:, 1].mean() < 0 else bd.flip(); add('Interior/door_surround', bd, 'pillar', True)
-    x_ = np.linspace(.405, 1.120, 110); w_ = np.stack([x_, REG['ye'](x_)+.002, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.011; t_ = np.pi-np.interp(x_, [.405, .52, .66, .80, .95, 1.120], [.085, .22, .42, .68, 1.02, 1.44]); l_ = rim_(t_, .062, -.0525); in_ = np.stack([.25+0*x_, -.75+0*x_, -.35+0*x_], 1); q = l_-w_
+    wide = .040*sstep(tb, 1.20, 1.66)          # broader where it takes over the pillar trim
+    def under_(p): p[:, 2] = np.minimum(p[:, 2], SH.top(p[:, 0], np.minimum(p[:, 1], .60))-.046); return p          # and ends at the ceiling
+    bd = grid(np.stack([under_(rim_(tb, o, d)) for o, d in ((.084+wide, -.020), (.080+wide, -.044), (.066+.6*wide, -.052))]+[rim_(tb, o, d) for o, d in edge])); bd = bd if bd.n[:, 1].mean() < 0 else bd.flip(); add('Interior/door_surround', bd, 'pillar', True)
+    x_ = np.linspace(.405, 1.120, 110); w_ = np.stack([x_, REG['ye'](x_)-.012, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.0080; t_ = np.pi-np.interp(x_, [.405, .52, .66, .80, .95, 1.120], [.085, .22, .42, .68, 1.02, 1.44]); l_ = rim_(t_, .062, -.0525); k_ = sstep(x_, 1.055, 1.118)[:, None]; e_ = rim_(t_, .110, -.030); e_[:, 2] = np.minimum(e_[:, 2], SH.top(e_[:, 0], e_[:, 1])-.046); w_ = w_*(1-k_)+e_*k_; in_ = np.stack([.25+0*x_, -.75+0*x_, -.35+0*x_], 1); q = l_-w_
     pt = grid(np.stack([w_+q*s_+in_*h for s_, h in ((0, .0), (0, .005), (.015, .0085), (.06, .013), (.18, .020), (.38, .024), (.60, .020), (.80, .011), (1, 0))]+[rim_(t_, o, d) for o, d in edge])); pt = pt if pt.n[:, 1].mean() < 0 else pt.flip(); add('Interior/pillar_trim', pt, 'pillar', True)          # one surface from the glass round to the door seal
     sl = w_+in_*.004; add('Interior/pillar_seal', tube(sl, .0030, 6), 'rubber', True)
     qb = body.tidy(M0.split(REG['quarter'](*M0.v.T)+.004)[0]); qb = qb.split(REG['hollow'](*qb.v.T)+1.2)[1]; add('Body/quarter_backing', qb.moved(-.008), 'liner', True); add('Body/hinge_cover', B([.470, .655, .820], [.095, .004, .050], .003, 3), 'black_plastic', True)          # nothing shows through the fixed rear glass or behind the hinge
@@ -149,12 +151,21 @@ def build(add, raw, res):
     yc_ = np.linspace(-.725, .725, 61); xg = REG['xc'](yc_); cv = []
     for u in np.linspace(0, 1, 9): x = xg+.010+(np.maximum(.520, xg+.05)-xg-.010)*u; zt = SH.top(xg+.012, yc_)-.013; cv.append(np.stack([x, yc_, zt+(.884-zt)*sstep(u, 0, 1)-.030*np.sin(np.pi*u)], 1))
     cv = grid(np.stack(cv)); cv = cv if cv.n[:, 2].mean() > 0 else cv.flip(); raw('Interior/cowl_cover', cv, 'fabric')          # closes the gap between glass and dashboard
-    # header trim: from the black border of the windscreen back under the headliner, over the folded edge of the roof
-    yh_ = np.linspace(-.574, .574, 83); x0 = REG['xh'](yh_)-.036; x1 = x0+.157; hv = head.v[(head.v[:, 2] > 1.12) & (head.v[:, 0] < 1.45)]; hv = np.vstack([hv, hv*[1, -1, 1]]); T_ = cKDTree(hv[:, :2]); d_, j_ = T_.query(np.stack([x1, yh_], 1), k=6); w_h = 1/np.maximum(d_, 1e-4)**2; zr = (hv[j_, 2]*w_h).sum(1)/w_h.sum(1)-.003; zs = SH.top(x0, yh_)-.0056
-    ht_ = []
-    for u in (0, .02, .06, .12, .20, .30, .42, .56, .72, .88, 1): ht_.append(np.stack([x0+(x1-x0)*u, yh_, np.minimum(zs+(zr-zs)*(1-(1-u)**2.6), SH.top(x0+(x1-x0)*u, yh_)-.0056-.0252*sstep(u, .02, .22))], 1))
-    ht_ = grid(np.stack(ht_)); ht_ = ht_ if ht_.n[:, 2].mean() < 0 else ht_.flip(); raw('Interior/header_trim', ht_, 'headliner')
+    # front of the ceiling: runs from the black border of the windscreen into the headliner as one skin, over the folded edge of the roof
+    yh_ = np.linspace(-.574, .574, 83); a_, b_ = ceiling_ends(yh_); ht_ = grid(np.stack([(lambda x: np.stack([x, yh_, ceiling(x, yh_)], 1))(a_+(b_-a_)*u) for u in np.linspace(0, 1, 26)**1.3])); ht_ = ht_ if ht_.n[:, 2].mean() < 0 else ht_.flip(); raw('Interior/header_trim', ht_, 'headliner')
+    head = head.split(np.where(np.abs(head.v[:, 1]) < .572, ceiling_ends(head.v[:, 1])[1]-.0025-head.v[:, 0], -1.))[0]
     add('Interior/headliner', head, 'headliner'); add('Interior/floor', flo, 'carpet'); add('Interior/side_trim', cab, 'interior_dark')
+def ceiling_ends(y):
+    """front edge of the ceiling, under the border of the windscreen, and the seam to the headliner"""
+    a = REG['xh'](np.clip(np.abs(y), 0, .574))-.036; return a, a+.157
+def ceiling(x, y):
+    """height of the visible ceiling: everything fixed overhead grows out of it"""
+    def head(x):
+        a, b = np.full(np.shape(x), 1.15), np.full(np.shape(x), 1.40)
+        for _ in range(26): m = (a+b)/2; f = SH.field(x, y, m) < -.0425; a = np.where(f, m, a); b = np.where(f, b, m)
+        return a
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); a, b = ceiling_ends(y); L = b-a; u = np.clip((x-a)/L, 0, 1); p, q = SH.top(a, y)-.0056, head(b); s = (head(b+.01)-q)/.01*L
+    z = p*(1+2*u)*(1-u)**2+q*u*u*(3-2*u)+s*u*u*(u-1); return np.where(x < b, np.minimum(z, SH.top(x, y)-.0056-.0270*sstep(u, .03, .26)), head(np.maximum(x, b)))
 def CV_smooth(p, n): import curves; return curves.smooth(np.array(p, float), n)
 def aim(deg):
     """strut at a given hatch angle: (ball on the lid, pitch about y) in car coordinates"""
