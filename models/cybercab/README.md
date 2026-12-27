@@ -1,6 +1,6 @@
 # Tesla Cybercab (2026 production car) – 3-D model
 
-`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 368 separate parts, metres, y up. Not wired into any page.
+`cybercab.glb` – web-ready glTF 2.0, Draco compressed, 370 separate parts, metres, y up. Not wired into any page.
 
 | Clip | What moves |
 |---|---|
@@ -22,6 +22,7 @@ Published 4,475 x 1,753 x 1,407 mm and 145 mm ground clearance. The 2,667 mm whe
 - `source/curves.py` holds every shut line, lamp outline and lettering stroke, drawn by eye over the photographs.
 - `source/shape.py`, `fit_shape.py` describe the body as one smooth surface; `body.py` cuts it into panels. The side from the lamp to the door is one sheet that may not go hollow; it is solved once with `clarabel` and kept in `side.npz` until `shape.py` changes.
 - `source/opening.py` door and boot frames with seals, inner door and hatch shells, hinges, struts and the cabin lining. Hinge lines and opening angles are solved from press photographs of the open car. `source/check_open.py` swings door and hatch and lists anything they touch.
+- On request two things differ from the photographs: the front lamp strip is taller (it grows downwards, `BAR_B` in `source/curves.py`) and the dashboard is lower and flatter (`low` in `source/cabin.py`).
 - `source/cabin.py` seats, armrest, belts, dashboard, 21-inch screen, overhead console and the ribbed luggage tub, which is closed off from the cabin. Sizes come from five cabin and boot pictures solved the same way as the outside.
 - `source/mech.py` wheels, structure, battery, drive unit, suspension. Hidden mechanical parts are representative, not measured.
 - `source/wipers.py` turning axes and blade motion of the wipers. The two cameras per side (a pyramid on the wing, a hollow in the glass behind the door) follow Tesla's own drawings.

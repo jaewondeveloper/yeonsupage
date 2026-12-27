@@ -26,10 +26,11 @@ def pad(path, a, b, e=.035, n=4.5, m=56, seams=(), crown=.06, y0=0., N=72, lines
 def stitches(p, long=.0052, gap=.0030, r=.0008):
     """a sewn line: short threads along a polyline"""
     d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; at = lambda s: np.stack([np.interp(s, d, p[:, i]) for i in range(3)], -1); return merge([tube(at(np.array([s, s+long/2, s+long])), r, 4) for s in np.arange(.002, d[-1]-long, long+gap)])
+low = lambda z: np.where(z > .7755, .8880+(z-.9205)*.70, .7865+(z-.7755)*.60)          # the dashboard is drawn as measured, then set lower and flatter by this
 def moulding(P, y, end=.006, corner=.026, bow=.030):
     """long moulding across the car. P: side profile (x, z) at every station y. Its ends are cut square with a small radius, its rear corners rounded as seen from above"""
     from mech import crease
-    P = np.array(P, float); P = np.repeat(P[None], len(y), 0) if P.ndim == 2 else P; Y = np.abs(y).max(); a = np.arcsin(np.linspace(0, 1, 7)); k = np.clip((np.abs(y)-Y+end)/end, 0, 1); k = end*(1-np.sqrt(1-k*k)); c = P.mean(1, keepdims=True); g = c-P; g /= np.maximum(np.linalg.norm(g, axis=2, keepdims=True), 1e-6); P = P+g*k[:, None, None]
+    P = np.array(P, float); P = np.repeat(P[None], len(y), 0) if P.ndim == 2 else P.copy(); P[..., 1] = low(P[..., 1]); Y = np.abs(y).max(); a = np.arcsin(np.linspace(0, 1, 7)); k = np.clip((np.abs(y)-Y+end)/end, 0, 1); k = end*(1-np.sqrt(1-k*k)); c = P.mean(1, keepdims=True); g = c-P; g /= np.maximum(np.linalg.norm(g, axis=2, keepdims=True), 1e-6); P = P+g*k[:, None, None]
     e = np.clip((np.abs(y)-Y+corner)/corner, 0, .999); back = corner*(1-np.sqrt(1-e*e))[:, None]*sstep(P[..., 0], .74, .80)+bow*(np.abs(y/.655)**3)[:, None]; v = np.stack([P[..., 0]-back, np.repeat(y[:, None], P.shape[1], 1), P[..., 1]], 2); m = grid(v, False, True); m = m if (m.n*(m.v-np.repeat(v.mean(1), P.shape[1], 0))).sum() > 0 else m.flip(); caps = []
     for k, s in ((0, -1), (-1, 1)): q = np.vstack([v[k], v[k].mean(0)]); n = len(q)-1; f = flat(q, [[i, (i+1) % n, n] for i in range(n)]); caps.append(f if (f.n[:, 1]*s).sum() > 0 else f.flip())
     return crease(merge([m]+caps), 40)
@@ -86,20 +87,20 @@ def build(add, raw):
     raw('Interior/dash_band', moulding(far([(.700, .8640), (.752, .8650), (.797, .8675), (.838, .8632), (.8560, .8590), (.8665, .8525), (.8720, .8440), (.8722, .8350), (.8670, .8265), (.8560, .8210), (.36, .790), (.36, .830)], [(.700, .8870), (.752, .8880), (.8040, .8898), (.8300, .8850), (.8530, .8725), (.8665, .8560), (.8720, .8440), (.8722, .8350), (.8670, .8265), (.8560, .8210), (.36, .790), (.36, .830)]), y), 'dash_band')
     ys = stations(.6060); raw('Interior/dash_strip', moulding([(.752, .8705), (.790, .8716), (.815, .8698), (.838, .8662), (.8535, .8622), (.8555, .8606), (.8535, .8590), (.752, .8655)], ys, .003, .012), 'dash_trim')
     raw('Interior/dash_vent', moulding([(.68, .8878), (.7520, .8878), (.7520, .8640), (.68, .8640)], stations(.608), .002, .004), 'grille_black')
-    yl = np.linspace(-.596, .596, 60); raw('Interior/ambient_light', tube(np.stack([.7560-.030*np.abs(yl/.655)**3, yl, .8722+0*yl], 1), .0017, 8), 'ui_blue')
+    yl = np.linspace(-.596, .596, 60); raw('Interior/ambient_light', tube(np.stack([.7560-.030*np.abs(yl/.655)**3, yl, low(.8722)+0*yl], 1), .0017, 8), 'ui_blue')
     raw('Interior/dash_gap', moulding([(.58, .824), (.838, .824), (.838, .806), (.58, .800)], stations(.636), .003), 'grille_black')
     raw('Interior/dash_lower', moulding([(.52, .806), (.800, .8130), (.846, .8135), (.8590, .8105), (.8655, .8045), (.8668, .7950), (.8630, .7855), (.850, .7785), (.52, .760)], stations(.650)), 'dash_top')
     raw('Interior/dash_knee', moulding([(.52, .776), (.836, .7755), (.8335, .7690), (.800, .728), (.735, .682), (.58, .640)], stations(.632)), 'interior_dark')
     raw('Interior/dash_speaker', moulding([(.440, .880), (.4430, .9180), (.4490, .9280), (.4600, .9330), (.500, .9365), (.5150, .9355), (.5250, .9300), (.5300, .9200), (.5310, .880)], stations(.556), .010, .020, .062), 'fabric')
-    raw('Interior/screen_bracket', beam([(.64, .750, .125), (.838, .750, .138), (.806, .676, .100), (.66, .664, .096)], end=.004), 'interior_dark')
+    raw('Interior/screen_bracket', beam([(.64, .750, .125), (.838, .750, .138), (.810, .668, .104), (.66, .660, .100)], end=.004), 'interior_dark')
     # window switches and the two USB-C sockets, in a small bar right under the screen
-    P_ = lambda y_, z_, d=0.: np.array([.8400+d*np.cos(.5)-(z_-.7300)*np.sin(.5), y_, .7010+(z_-.7300)*np.cos(.5)+d*np.sin(.5)]); T_ = -np.degrees(.5); raw('Interior/switch_bar', B(P_(0, .7300, -.010), [.010, .0690, .0115], .003, 3, T_), 'trim_black')
+    P_ = lambda y_, z_, d=0.: np.array([.8400+d*np.cos(.5)-(z_-.7300)*np.sin(.5), y_, .6790+(z_-.7300)*np.cos(.5)+d*np.sin(.5)]); T_ = -np.degrees(.5); raw('Interior/switch_bar', B(P_(0, .7300, -.010), [.010, .0690, .0115], .003, 3, T_), 'trim_black')
     raw('Interior/window_switches', merge([B(P_(s*.0215, .7300, .0008), [.0016, .0205, .0088], .0010, 3, T_) for s in (-1, 1)]), 'black_plastic'); win = np.array([(-.0060, -.0028), (.0060, -.0028), (.0060, .0024), (.0015, .0030), (-.0025, .0014)]); raw('Interior/window_switch_marks', merge([tube(np.array([P_(s*(.0215+u), .7300+w, .0026) for u, w in win]), .00055, 5, True) for s in (-1, 1)]), 'lamp_white')
     raw('Interior/usb_sockets', merge([B(P_(s*.0555, .7300, .0002), [.0008, .0052, .0020], .0007, 3, T_) for s in (-1, 1)]), 'steel')
     # ================ 21 inch screen
-    X0, Z0, TL = .888, .880, .140; at = lambda u, w, d=.0: np.array([X0+.0075+d-TL*w, u, Z0+w])
+    X0, Z0, TL = .888, .857, .140; at = lambda u, w, d=.0: np.array([X0+.0075+d-TL*w, u, Z0+w])
     raw('Interior/screen_body', B([X0, 0, Z0], [.0070, .2288, .147], .0045, 4, -8), 'gloss_black'); raw('Interior/screen', flat(np.array([at(u, w, .0004) for u, w in ((-.2225, -.1400), (.2225, -.1400), (.2225, .1412), (-.2225, .1412))]), [[0, 1, 2], [0, 2, 3]]), 'screen')
-    raw('Interior/screen_stem', B([.835, 0, .805], [.045, .055, .030], .008, 3), 'interior_dark')
+    raw('Interior/screen_stem', B([.835, 0, .790], [.045, .055, .030], .008, 3), 'interior_dark')
     # ================ overhead: console with camera and lamp, two visors
     from opening import ceiling
     def blister(x0, x1, half, depth, y0=0., n=5., ends=(.030, .030), N=60, m=49, sweep=lambda y: 0*y):
