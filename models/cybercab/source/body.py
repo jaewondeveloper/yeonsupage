@@ -91,10 +91,18 @@ def crisp(m, fn, on, snap, fa, fb, near=.013, w=None, soft=None):
     return merge(out)
 def weld(m, tol=7e-4):
     """close hairline slits left where several sharp lines meet"""
-    from scipy.spatial import cKDTree
+    from scipy.spatial import cKDTree; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
     b = np.unique(m.boundary()); T_ = cKDTree(m.v[b])
     for i, j in sorted(T_.query_pairs(tol)): m.v[b[j]] = m.v[b[i]]
-    _, w = np.unique(np.round(m.v, 6), axis=0, return_inverse=True); w = w.ravel()[m.f]; m.f = m.f[(w[:, 0] != w[:, 1]) & (w[:, 1] != w[:, 2]) & (w[:, 0] != w[:, 2])]; return m
+    def alive(): w = np.unique(np.round(m.v, 6), axis=0, return_inverse=True)[1].ravel(); g = w[m.f]; m.f = m.f[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 0] != g[:, 2])]; return w
+    for _ in range(3):                                                                       # pinholes of a few millimetres are drawn together into one point
+        w = alive(); b = m.boundary()
+        if not len(b): break
+        n, l = connected_components(coo_matrix((np.ones(len(b)), w[b].T), (w.max()+1,)*2), False); l = l[w]; hole = np.unique(l[b[:, 0]])
+        for i in hole:
+            k = np.nonzero(l == i)[0]
+            if np.ptp(m.v[k], axis=0).max() < .007: m.v[k] = m.v[k].mean(0)
+    alive(); return m
 def refine(m, lo, hi, times, bend=None):
     """halve the edges of every triangle inside a box, or several boxes at once; neighbours are split to match, so the skin stays closed. With `bend` only triangles whose surface turns by more than so many degrees are split, and the new points are put on the true surface"""
     for _ in range(times):
@@ -113,7 +121,9 @@ def corner_fan(m, q):
     """the point where lid, tail and wing meet: the tangled bits round it are replaced by a clean fan of flat pieces"""
     best = None
     for r in np.arange(.008, .0171, .001):
-        k = (np.linalg.norm(m.v-q, axis=1) < r)[m.f].any(1); h = Mesh(m.v, m.n, m.f[~k]).compact(); b = h.boundary(); p, n = h.v[b], h.n[b]; c = n.mean(1); c /= np.linalg.norm(c, axis=1)[:, None]; L = len(b)
+        k = (np.linalg.norm(m.v-q, axis=1) < r)[m.f].any(1); h = Mesh(m.v, m.n, m.f[~k]).compact(); b = h.boundary()
+        if not len(b): continue
+        p, n = h.v[b], h.n[b]; c = n.mean(1); c /= np.linalg.norm(c, axis=1)[:, None]; L = len(b)
         a = np.cross(p[:, 0]-p[:, 1], q-p[:, 1]); w = ((a*c).sum(1)/np.maximum(np.linalg.norm(a, axis=1), 1e-12)).min()                    # how well the pieces lie in their own surface
         if best is None or w > best[0]+1e-3: best = w, merge([h, Mesh(np.concatenate([p[:, 1], p[:, 0], np.tile(q, (L, 1))]), np.concatenate([n[:, 1], n[:, 0], c]), np.arange(3*L).reshape(3, L).T)]), r
     print('lid corner pieces within deg', round(float(np.degrees(np.arccos(min(best[0], 1)))), 1), 'radius', round(best[2], 3)); return best[1]
@@ -128,7 +138,9 @@ def edges(M):
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .75), U(x, y, z)-T(x, y, z)), lambda x, y, z: (y <= K(z)+3e-4) & (np.maximum(U(x, y, z), T(x, y, z)) > -.02), lip, T, U)
     M = crisp(M, lambda x, y, z: off((x > 3.1) & (z > .18) & (y > .5), (y-SH.flank(x, z, 'low'))-T(x, y, z)), lambda x, y, z: (z <= Zk+3e-4) & (z > .30), lambda p: st([SH.tail_x(K(p[:, 2]), p[:, 2]), K(p[:, 2]), p[:, 2]], 1), T, lambda x, y, z: y-SH.flank(x, z, 'low'))
     M = crisp(M, lambda x, y, z: off((x > 1.47) & (x < SH.XC+.02) & (z > .87), y-R(np.minimum(x, SH.XC))), lambda x, y, z: (x > 1.50) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & (z > SH.crease(x)), lambda p: st([p[:, 0], R(p[:, 0]), SH.top(p[:, 0], R(p[:, 0]))], 1), U, SH.cabin_side, w=lambda x: sstep(x, 1.55, 2.0))          # roof edge: rounded over the door, sharpening smoothly towards the lid
-    M = weld(crisp(M, lambda x, y, z: off((x > .70) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > .72) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (x < 2.03) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0]), SH.crease(p[:, 0])], 1), lambda x, y, z: y-SH.flank(x, z, 'low'), lambda x, y, z: y-SH.flank(x, z, 'up'), w=lambda x: sstep(x, .80, 1.35), soft=lambda p: st([p[:, 0], SH.flank(p[:, 0], p[:, 2]), p[:, 2]], 1)))
+    M = weld(crisp(M, lambda x, y, z: off((x > .70) & (y > .5), z-SH.crease(x)), lambda x, y, z: (x > .72) & (x <= SH.XC+3e-4) & (T(x, y, z) < -1e-4) & ((z < SH.crease(x)+1e-6) | (x < 2.03) | (y > R(x)-1e-5)), lambda p: st([p[:, 0], SH.cy(p[:, 0])-SH.tuck(p[:, 0], SH.crease(p[:, 0])), SH.crease(p[:, 0])], 1), lambda x, y, z: y+SH.tuck(x, z)-SH.flank(x, z, 'low'), lambda x, y, z: y+SH.tuck(x, z)-SH.flank(x, z, 'up'), w=lambda x: sstep(x, .80, 1.35), soft=lambda p: st([p[:, 0], SH.flank(p[:, 0], p[:, 2])-SH.tuck(p[:, 0], p[:, 2]), p[:, 2]], 1)))
+    ex = np.linspace(-.76, 1.02, 500); ez = SH.front_edge_z(ex); E = lambda x: np.interp(x, ex, ez)          # bonnet joint and pillar: one crisp line from the lamp to the roof
+    M = weld(crisp(M, lambda x, y, z: off((x < 1.02) & (z > .50) & (y > .4), y-SH.front_edge(x)), lambda x, y, z: (x > -.738) & (x < 1.0) & (z > E(x)-.03), lambda p: st([p[:, 0], SH.front_edge(p[:, 0]), E(p[:, 0])], 1), lambda x, y, z: field(x, y, z, 'in'), lambda x, y, z: field(x, y, z, 'out')))
     q = np.array([3.38, .7007, .899])
     for _ in range(60): q[0] = SH.tail_x(q[1], q[2]); q[2] = .5*q[2]+.5*SH.top(q[0], q[1])
     return corner_fan(M, q)
@@ -181,7 +193,7 @@ def pillar_camera(glass, D=.021):
 def build(res=.012):
     P.clear(); M = SH.body_mesh(res); g = .0027; backs = []; M = edges(M)
     M = M.split(np.where(M.v[:, 1] > .44, arch(M.v[:, 0], M.v[:, 2]), 1.))[1]; M = refine(M, np.array([-9., -9, -9]), np.array([9., 9, 9]), 3, 4.)
-    tops = np.array([[.381, .735], [.392, .730], [1.144, .577], [2.2444, .505], [2.2303, .598]]); spots = np.vstack([np.column_stack([tops, SH.top(tops[:, 0], tops[:, 1])]), hit('side', [(632, 867), (638, 882), (1296, 962), (817, 916.5), (1400, 1085), (1208, 888), *CV.MARKER]), hit('front', [*CV.GRILLE[:2], *CV.GRILLE[2:], CV.BAR_T[0], CV.BAR_B[0]])])
+    tops = np.array([list(SH.FOOT), [SH.FOOT[0]+.011, SH.FOOT[1]-.005], [1.144, .577], [2.2444, .505], [2.2303, .598]]); spots = np.vstack([np.column_stack([tops, SH.top(tops[:, 0], tops[:, 1])]), hit('side', [(632, 867), (638, 882), (1296, 962), (817, 916.5), (1400, 1085), (1208, 888), *CV.MARKER]), hit('front', [*CV.GRILLE[:2], *CV.GRILLE[2:], CV.BAR_T[0], CV.BAR_B[0]])])
     spots = spots[np.isfinite(spots).all(1)]; M = refine(M, spots-.017, spots+.017, 3, -1.)          # fine pieces where outlines turn a corner
     REG['skin'] = M
     def cut(fn, gap=g, back=True):
@@ -196,13 +208,12 @@ def build(res=.012):
     add('Body/quarter_glass', pillar_camera(qg).panel(.004, .0008), 'glass_dark', True)
     # ---- windscreen
     # Lines on the upper surfaces are single smooth curves in plan that share their end points, so they always meet in one spot.
-    good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array([.381, .735])                              # C0: windscreen base corner
+    good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array(SH.FOOT)                              # C0: windscreen base corner
     xc = lambda y: C0[0]-SH.COWL*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
     xh = lambda y: 1.135-.115*(1-(np.abs(y)/.555)**2)          # its top edge: a shallow arc, as on the straight-down picture
-    e = good('front', CV.PILLAR_IN); A = np.stack([e[:, 0]-C0[0], (e[:, 0]-C0[0])**2], 1); ec = np.linalg.lstsq(A, e[:, 1]-C0[1], rcond=None)[0]; C1 = np.array([1.13, .555])
-    ye = lambda x: (lambda t: C0[1]+ec[0]*t+ec[1]*t*t)(np.clip(np.asarray(x, float), .2, 1.45)-C0[0])                                 # its side edge
+    C1 = np.array([1.13, .555]); ye = lambda x: SH.front_edge(np.clip(np.asarray(x, float), .2, 1.45))          # its side edge
     for _ in range(40): C1 = np.array([float(xh(C1[1])), float(ye(C1[0]))])
-    L_ = C1-C0; print('screen corners', C0, C1.round(3), 'edge', ec.round(3))
+    L_ = C1-C0; e = good('front', CV.PILLAR_IN); print('screen corners', C0, C1.round(3), 'pillar edge off the photograph mm', np.abs(1000*(e[:, 1]-ye(e[:, 0]))).max().round(1))
     sp = L_[1]/L_[0]; wf = lambda x, y, z: np.where((x < 1.5) & (z > .8), np.maximum(np.maximum(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp)), x-xh(y)), 9)
     wi = lambda x, y, z: np.where((x < 1.5) & (z > .8), SH.smax(SH.smax(xc(y)+.014-x, (y-ye(x))/np.hypot(1, sp), .10), x-xh(y), .10), 9)
     ws = cut(wf, .0022); fr, ws = ws.split(-(wi(*ws.v.T)+.022)); add('Windscreen/glass', ws.panel(.005, .0008), 'glass'); add('Windscreen/frit', fr.panel(.005, .0008), 'gloss_black')
@@ -236,10 +247,10 @@ def build(res=.012):
         a = np.array([(483.5-8.0*t, 455.6+15*t), (520, 456.6+18*t), (600, 457.2+20*t)]); p = path('front', CV.smooth(a, 60), 60); p = p-nrm(p)*.016; add(f'BumperFront/grille_slat_{i+1}', tube(p, .0026, 6, squash=(2.6, .8)), 'grille_bar', False)
     for i, u in enumerate((498, 519, 540, 561, 582)): p = path('front', [(u, 456.8), (u-1.5, 476)], 14); add(f'BumperFront/grille_rib_{i+1}', tube(p-nrm(p)*.024, .0034, 6), 'grille_bar')
     mk = cut(reg('side', CV.MARKER, False), .0008); add('BumperFront/side_marker', mk.panel(.006, .0006), 'amber', True)
-    h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < .30]; F1 = h_[np.argmin(h_[:, 0])]; B_ = lambda x: np.clip((x-F1[0])/(C0[0]-F1[0]), -.2, 1.); t = B_(h_[:, 0]); k, k2 = np.linalg.lstsq(np.stack([t*(1-t), t*(1-t)*(1-2*t)], 1), h_[:, 1]-(F1[1]+(C0[1]-F1[1])*t), rcond=None)[0]
+    h_ = good('front', CV.HOOD); h_ = h_[h_[:, 0] < .30]; F1 = np.array(SH.SEAM[:2]); ys = SH.front_edge
     o_ = np.argsort(gl_[:, 1]); gc = gl_[o_]; cutp = np.array([np.interp(F1[1], gc[:, 1], gc[:, i_]) for i_ in range(3)]); gc[0, 1] = 0          # the light line comes in three pieces, parted where the bonnet joints meet it
     add('Lightbar/light_line_centre', tube(np.vstack([gc[gc[:, 1] < F1[1]-.002], cutp]), .0024, 10), 'light_white'); add('Lightbar/light_line_side', tube(np.vstack([cutp, gc[gc[:, 1] > F1[1]+.002]]), .0024, 10), 'light_white', True)
-    ys = lambda x: (lambda t: F1[1]+(C0[1]-F1[1])*t+k*t*(1-t)+k2*t*(1-t)*(1-2*t))(B_(x)); print('bonnet joint', F1.round(3), 'bow', round(float(k), 3), round(float(k2), 3), 'miss mm', np.abs(1000*(h_[:, 1]-ys(h_[:, 0]))).max().round(1))
+    print('bonnet joint off the photograph mm', np.abs(1000*(h_[:, 1]-ys(h_[:, 0]))).max().round(1))
     def over(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T)-1.8)*m
     hood = cut(lambda x, y, z: np.where((x < .45) & (z > .45), np.maximum(np.maximum((y-ys(x))*.97, x-xc(y)+.007), over(x, y, z)), 9)); add('Hood/skin', hood.panel(), 'paint')
     cw = cut(lambda x, y, z: np.where((x < .5) & (z > .8), np.maximum(np.maximum(xc(y)-.0045-x, x-xc(y)-.022), y-ye(x)-.0024), 9), 0, False); add('Body/cowl', cw.moved(-.004).panel(.012, .001), 'black_plastic')

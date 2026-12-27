@@ -5,7 +5,7 @@ from kit import *
 from scipy.spatial import cKDTree
 from shape import sstep, smax, smin, nrm
 REG = {}                                                                                  # regions and skins handed over by body.build
-DOOR_O, DOOR_U, DOOR_DEG = np.array([.393, .772, .862]), np.array([.592, -.386, .708]), 74.5
+DOOR_O, DOOR_U, DOOR_DEG = np.array([.4233, .7657, .8490]), np.array([.5895, -.4190, .6906]), 74.5
 HATCH_O, HATCH_DEG = np.array([2.165, 0, 1.274]), 58
 STRUT_A, STRUT_B = np.array([2.415, .550, 1.116]), np.array([2.885, .548, 1.021])          # gas strut: ball on the car, ball on the hatch (closed)
 def weld(m, nd=6):
@@ -74,7 +74,7 @@ def build(add, raw, res):
     hole = lambda m, lo, hi: m.split(np.maximum(np.array(lo)-m.v, m.v-np.array(hi)).max(1))[1]; dp = .090-.062*g; ld = .044-.022*g; N_ = len(J.p); wr_ = 'wrap'
     # the hole you climb through is much smaller than the door: a rounded outline measured in the side picture, with its own seal
     c0 = np.array([1.26, .80]); q = resample(np.vstack([(lambda c_: np.vstack([c_, c_[:1]]))(chaikin(DOORWAY, 3))]), 500)[:-1]-c0; th = np.unwrap(np.arctan2(q[:, 1], q[:, 0])); o_ = np.argsort(th); rt_, rr_ = th[o_], np.hypot(*q.T)[o_]; rad = lambda t: np.interp(t, rt_, rr_, period=2*np.pi); tj = np.arctan2(J.p[:, 2]-c0[1], J.p[:, 0]-c0[0]); deep = lambda z: np.interp(z, [.30, .85, 1.00, 1.10, 1.20, 1.30], [.712, .704, .676, .646, .606, .566])
-    def way_in(o, dy): r = gaussian_filter1d(rad(tj), 2, mode=wr_)+o; x, z = c0[0]+r*np.cos(tj), c0[1]+r*np.sin(tj); return np.stack([x, deep(z)+dy, z], 1)
+    def way_in(o, dy): r = gaussian_filter1d(rad(tj), 2, mode=wr_)+o; x, z = c0[0]+r*np.cos(tj), c0[1]+r*np.sin(tj); return np.stack([x, deep(z)-.55*SH.tuck(x, z)+dy, z], 1)
     P2, Q0 = J.at(.012, dp+.003), way_in(.026, .003); rows = [J.at(0, .009+.066*ar), J.at(0, dp), P2, P2+(Q0-P2)*.35-[0, .004, 0], P2+(Q0-P2)*.70-[0, .003, 0], Q0, way_in(.020, .010), way_in(.008, .010), way_in(.001, .003), way_in(0, -.030), way_in(.020, -.040), way_in(.060, -.042)]
     m = grid(np.stack(rows), False, True); m = m if (m.n[:, 1]).sum() > 0 else m.flip(); f_ = SH.field(*m.v.T); k = (f_ > -.0165) & (m.v[:, 2] > 1.20) & (m.v[:, 0] > 1.40)
     m.v[k] -= nrm(m.v[k])*(f_[k]+.0165)[:, None]          # under the roof rail the frame stays below the painted return of the window opening
@@ -103,8 +103,8 @@ def build(add, raw, res):
     k = np.linalg.norm(K.p-st, axis=1).argmin(); add('Door/latch', merge([place(rbox([0, 0, 0], [.012, .036, .0025], .0012, 3), K.at(.0075, .046)[k], -K.a[k]), place(rbox([0, 0, 0], [.0055, .016, .0032], .001, 2), K.at(.0075, .046)[k], -K.a[k])]), 'steel', True)
     # ================ hinge: pin on the solved axis, knuckles on the car, arm on the door
     u = DOOR_U/np.linalg.norm(DOOR_U); P_ = lambda t: DOOR_O+u*t
-    add('Body/hinge_base', merge([cyl(P_(-.044), P_(-.026), .0125), cyl(P_(.006), P_(.024), .0125), tube(np.array([P_(-.035), P_(-.035)+[-.020, -.040, .0], P_(-.035)+[-.022, -.070, .0]]), .010, 10), tube(np.array([P_(.015), P_(.015)+[-.030, -.030, -.012], P_(.015)+[-.044, -.052, -.020]]), .010, 10)]), 'steel', True)
-    add('Door/hinge_arm', merge([cyl(P_(-.024), P_(.004), .0125), tube(CV_smooth([P_(-.010), [.391, .763, .849], [.416, .704, .839], [.438, .678, .831], [.600, .768, .790], [.660, .770, .775]], 40), .0100, 12, squash=(.85, 1.3))]), 'black_plastic', True); add('Door/hinge_pin', cyl(P_(-.048), P_(.028), .0055), 'steel', True)          # swan neck: reaches round the edge of the wing when the door is up
+    add('Body/hinge_base', merge([cyl(P_(-.044), P_(-.026), .0068), cyl(P_(.006), P_(.024), .0068), tube(np.array([P_(-.035), P_(-.035)+[-.020, -.040, .0], P_(-.035)+[-.022, -.070, .0]]), .0060, 10), tube(np.array([P_(.015), P_(.015)+[-.030, -.030, -.012], P_(.015)+[-.044, -.052, -.020]]), .0060, 10)]), 'steel', True)
+    add('Door/hinge_arm', merge([cyl(P_(-.024), P_(.004), .0068), tube(CV_smooth([P_(-.010), P_(-.010)+[.004, -.013, -.006], [.437, .700, .836], [.455, .676, .829], [.600, .768, .790], [.660, .770, .775]], 40), .0066, 12, squash=(.85, 1.3))]), 'black_plastic', True); add('Door/hinge_pin', cyl(P_(-.048), P_(.028), .0036), 'steel', True)          # swan neck: reaches round the edge of the wing when the door is up
     # ================ hatch: gutter and seal on the car, shell and trim on the lid
     H = body.tidy(REG['hatch_skin'])
     G = Rim(M0.split(ht(*M0.v.T)+.0015)[0], lambda p, n: gaussian_filter1d(fold(p, np.ones(len(p))), 8, axis=0, mode='nearest'), sm=1.)
@@ -138,7 +138,7 @@ def build(add, raw, res):
     way = lambda v: np.hypot(v[:, 0]-c0[0], v[:, 2]-c0[1])-rad(np.arctan2(v[:, 2]-c0[1], v[:, 0]-c0[0])); m = m.split(np.maximum.reduce([way(m.v)-.030, .45-np.abs(m.v[:, 1])]))[1]          # opened where doors and windscreen are
     d = SH.field(*m.v.T); m = m.split(np.maximum.reduce([REG['screen'](*(m.v-nrm(m.v)*d[:, None]).T)+.004, -.20-d, .50-m.v[:, 2]]))[1]; head, cab = m.split(beltz(m.v[:, 0])+.012-m.v[:, 2]); flo, cab = cab.split(cab.v[:, 2]-.262); cab = cab.split(np.minimum(.80-cab.v[:, 0], cab.v[:, 2]-.860))[0]
     # light trim: a band round the doorway and the windscreen pillar growing out of it
-    def rim_(t, o, dy): r = rad(t)+o; x, z = c0[0]+r*np.cos(t), c0[1]+r*np.sin(t); return np.stack([x, deep(z)+dy, z], 1)
+    def rim_(t, o, dy): r = rad(t)+o; x, z = c0[0]+r*np.cos(t), c0[1]+r*np.sin(t); return np.stack([x, deep(z)-.55*SH.tuck(x, z)+dy, z], 1)
     edge = ((.045, -.054), (.024, -.052), (.008, -.046), (-.0015, -.034), (-.0045, -.018), (-.0035, -.004)); tb = np.linspace(-.02, np.pi-1.44, 150); tb = tb[rim_(tb, 0, 0)[:, 2] > np.where(tb < 1.4, 1.135, .865)]
     bd = grid(np.stack([rim_(tb, o, d) for o, d in ((.084, -.020), (.080, -.044), (.066, -.052))+edge])); bd = bd if bd.n[:, 1].mean() < 0 else bd.flip(); add('Interior/door_surround', bd, 'pillar', True)
     x_ = np.linspace(.405, 1.120, 110); w_ = np.stack([x_, REG['ye'](x_)+.002, x_*0], 1); w_[:, 2] = SH.top(w_[:, 0], w_[:, 1])-.011; t_ = np.pi-np.interp(x_, [.405, .52, .66, .80, .95, 1.120], [.085, .22, .42, .68, 1.02, 1.44]); l_ = rim_(t_, .062, -.0525); in_ = np.stack([.25+0*x_, -.75+0*x_, -.35+0*x_], 1); q = l_-w_
@@ -149,6 +149,11 @@ def build(add, raw, res):
     yc_ = np.linspace(-.725, .725, 61); xg = REG['xc'](yc_); cv = []
     for u in np.linspace(0, 1, 9): x = xg+.010+(np.maximum(.520, xg+.05)-xg-.010)*u; zt = SH.top(xg+.012, yc_)-.013; cv.append(np.stack([x, yc_, zt+(.884-zt)*sstep(u, 0, 1)-.030*np.sin(np.pi*u)], 1))
     cv = grid(np.stack(cv)); cv = cv if cv.n[:, 2].mean() > 0 else cv.flip(); raw('Interior/cowl_cover', cv, 'fabric')          # closes the gap between glass and dashboard
+    # header trim: from the black border of the windscreen back under the headliner, over the folded edge of the roof
+    yh_ = np.linspace(-.574, .574, 83); x0 = REG['xh'](yh_)-.036; x1 = x0+.157; hv = head.v[(head.v[:, 2] > 1.12) & (head.v[:, 0] < 1.45)]; hv = np.vstack([hv, hv*[1, -1, 1]]); T_ = cKDTree(hv[:, :2]); d_, j_ = T_.query(np.stack([x1, yh_], 1), k=6); w_h = 1/np.maximum(d_, 1e-4)**2; zr = (hv[j_, 2]*w_h).sum(1)/w_h.sum(1)-.003; zs = SH.top(x0, yh_)-.0056
+    ht_ = []
+    for u in (0, .02, .06, .12, .20, .30, .42, .56, .72, .88, 1): ht_.append(np.stack([x0+(x1-x0)*u, yh_, np.minimum(zs+(zr-zs)*(1-(1-u)**2.6), SH.top(x0+(x1-x0)*u, yh_)-.0056-.0252*sstep(u, .02, .22))], 1))
+    ht_ = grid(np.stack(ht_)); ht_ = ht_ if ht_.n[:, 2].mean() < 0 else ht_.flip(); raw('Interior/header_trim', ht_, 'headliner')
     add('Interior/headliner', head, 'headliner'); add('Interior/floor', flo, 'carpet'); add('Interior/side_trim', cab, 'interior_dark')
 def CV_smooth(p, n): import curves; return curves.smooth(np.array(p, float), n)
 def aim(deg):
