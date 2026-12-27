@@ -14,6 +14,7 @@ C0 = dict(
  nose=([.25,.42,.60], [-.8275,-.8545,-.864]), nosek=([.25,.62], [.52,.52]), nosec=([.25,.62], [.45,.45]),
  tail=([.20,.45,.70,.90,1.0], [3.5655,3.553,3.5405,3.5305,3.5255]), tailk=([.3,.9], [.325,.325]))
 C = {}
+COWL = .078                                                                     # how far the foot of the windscreen bows forward in the middle
 HOLLOW = .027                                                                  # depth of the bonnet's hollow beside the ridge
 XC = 3.385
 def setp(V):
@@ -78,12 +79,17 @@ def corner(z):
     return y
 def top(x, y):
     """windscreen, roof and hatch"""
-    a = np.abs(y); xs = x-F['sw'](x)*(a/.74)**2*(1-sstep(x, 1.0, 2.7)); return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
+    a = np.abs(y); r = (a/.74)**2; xs = x-F['sw'](x)*r*(1-sstep(x, 1.0, 2.7))-(.128-COWL)*np.maximum(1-r, 0)*.08*np.logaddexp(0, (1.15-x)/.08)/.85; return F['roof'](xs)-F['roofc'](x)*(a/.6)**2.2-.007*(1-sstep(a, .180, .212))*sstep(x, 1.05, 1.5)*(1-sstep(x, 2.3, 2.9))
+WX, WING = np.array([-.86, -.62, -.38, -.14, .10, .35]), np.array([[.0021, .0073, .0102, .0065, -.0080, -.0236], [-.0059, -.0021, .0012, .0110, .0173, .0233], [-.0168, -.0061, .0073, .0341, .0183, -.0159]])          # corrections in metres at six stations: whole width, crown of the wings, outer shoulder
+def wing_basis(a): return np.ones_like(a), sstep(a, .10, .60), sstep(a, .52, .86)
+def wing(x, a):
+    """fuller wings beside a flatter middle: fitted to the outline of bonnet and wings in three photographs"""
+    return sum(CubicSpline(WX, w, bc_type=((2, 0.), (1, 0.)))(np.clip(x, WX[0], WX[-1]))*b for w, b in zip(WING, wing_basis(a)))
 def bonnet(x, y):
     """bonnet height. A crisp ridge runs from the windscreen down to the light bar (traced in two photographs); outside it the wing falls away, inside it the panel drops into a soft hollow and comes up again to the crowned middle"""
     a = np.abs(y); x_ = np.minimum(x, .35); e = a-(.452+.09*np.clip(x+.70, 0, .9)); k = .0035+.007*sstep(x, -.20, .25); w = .042+.058*sstep(x, -.95, -.15); t = k*np.logaddexp(0, -e/k)/w          # the hollow narrows towards the nose
     dip = HOLLOW*(w/.10)*sstep(x, -.84, -.60)*(1-.55*sstep(x, -.20, .30))*sstep(a, 0, .26)*t*np.exp(1-t)
-    return F['hood'](x_)-F['hoodc'](x_)*(a/.7)**2.4-.20*.004*np.logaddexp(0, e/.004)*(1-.6*sstep(x, -.6, .5))-dip+.60*sstep(x, .45, 1.6)
+    return F['hood'](x_)+wing(x_, a)-F['hoodc'](x_)*(a/.7)**2.4-.20*.004*np.logaddexp(0, e/.004)*(1-.6*sstep(x, -.6, .5))-dip+.60*sstep(x, .45, 1.6)
 def nose_x(y, z):
     """front face: one plain convex surface that leans back towards the grille"""
     return F['nose'](z)+F['nosek'](z)*np.abs(y)**2.5+F['nosec'](z)*np.abs(y)**6

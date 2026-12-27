@@ -1,5 +1,5 @@
-"""Animation clips: Doors_Open, Hatch_Open, Hood_Open, Wipers_Wipe, Wheels_Spin, Explode."""
-import bpy, math, opening, wipers
+"""Animation clips: Doors_Open, Hatch_Open, Hood_Open, Wipers_Wipe, Seats_Move, Wheels_Spin, Explode."""
+import bpy, math, opening, wipers, seats
 from mathutils import Vector, Quaternion
 END = 60; AX = Vector(opening.DOOR_U).normalized(); ANG = opening.DOOR_DEG
 def clip(o, name, path, vals):
@@ -9,7 +9,7 @@ def clip(o, name, path, vals):
 E_ = lambda t: t*t*(3-2*t)
 def ease(a, b, n=8): return [(1+(END-1)*i/n, a.lerp(b, E_(i/n))) for i in range(n+1)]
 def turn(ax, deg, n=30): return [(1+(END-1)*i/n, Quaternion(ax, math.radians(deg)*E_(i/n))) for i in range(n+1)]
-EXP = dict(Door=(-.10, 1.05, .10), Hatch=(.75, 0, .75), Struts=(.75, 0, .75), Hood=(-.65, 0, .75), Windscreen=(-.25, 0, .95), Wiper_driver=(-.40, 0, .80), Wiper_passenger=(-.40, 0, .80), Roof=(.15, 0, 1.05), Lightbar=(-1.35, 0, .25), BumperFront=(-1.05, 0, 0), BumperRear=(1.05, 0, 0), Fender=(-.35, .70, .15), Interior=(0, 0, .55), Battery=(0, 0, -.45), Underbody=(0, 0, -.65), Drive=(-.10, 0, .35), Bay=(-.15, 0, .62), Cooling=(-.55, 0, .1), Suspension=(0, 0, -.12))
+EXP = dict(Door=(-.10, 1.05, .10), Hatch=(.75, 0, .75), Struts=(.75, 0, .75), Hood=(-.65, 0, .75), Windscreen=(-.25, 0, .95), Wiper_driver=(-.40, 0, .80), Wiper_passenger=(-.40, 0, .80), Roof=(.15, 0, 1.05), Lightbar=(-1.35, 0, .25), BumperFront=(-1.05, 0, 0), BumperRear=(1.05, 0, 0), Fender=(-.35, .70, .15), Interior=(0, 0, .55), Seat=(0, 0, .55), Seatback=(0, 0, .55), Battery=(0, 0, -.45), Underbody=(0, 0, -.65), Drive=(-.10, 0, .35), Bay=(-.15, 0, .62), Cooling=(-.55, 0, .1), Suspension=(0, 0, -.12))
 def make(root, ASM):
     bpy.context.scene.frame_end = END; bpy.context.scene.render.fps = 30
     for k, e in ASM.items():
@@ -19,6 +19,8 @@ def make(root, ASM):
         if b == 'Hood': clip(e, 'Hood_Open', 'rotation_quaternion', turn(Vector((0, 1, 0)), 46))
         v = Vector(EXP.get(b, (0, 0, 0))); v.y *= sg
         if v.length: clip(e, 'Explode', 'location', ease(e.location.copy(), e.location+v))
+    for s in 'RL':
+        for tr in seats.animate(ASM['Seat_'+s], ASM['Seatback_'+s], 180, 'Seats_Move', wipers.store): tr.mute = True
     for w in wipers.SET:
         for tr in wipers.animate(ASM['Wiper_'+w], bpy.data.objects[f'Wiper_{w}_{w}_blade'], w, END, 'Wipers_Wipe'): tr.mute = True
     for o in list(bpy.data.objects):

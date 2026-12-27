@@ -1,5 +1,6 @@
 -- CybercabDoors  (a normal Script: put it inside the imported Cybercab model)
 -- Walk up to a door or the boot and press E to open or close it. Press R near the windscreen to switch the wipers on or off.
+-- Press T at a seat: it leans back, or stands up again.
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 local car = script.Parent
@@ -11,36 +12,36 @@ local WIPE = 1.6 -- seconds for one wipe up and down
 local WIPERS = {
 	driver = {
 		degrees = 84.00,
-		clip = { -0.01689, 0.36116, 0.04454 },
+		clip = { -0.00679, 0.36016, 0.05049 },
 		blade = { -- part of the swing; blade shift in metres; blade turn
 			{ 0.0000, 0.00000, 0.00000, 0.00000, 0.00000, 0.00000, 0.00000 },
-			{ 0.0271, 0.00023, 0.00000, 0.00000, 0.00003, 0.00085, -0.00128 },
-			{ 0.0955, 0.00071, 0.00000, 0.00000, -0.00001, -0.00005, -0.00423 },
-			{ 0.2077, 0.00061, 0.00000, 0.00000, -0.00126, -0.03216, -0.00607 },
-			{ 0.3455, -0.00025, 0.00000, 0.00000, -0.00372, -0.09498, -0.00405 },
-			{ 0.5000, -0.00101, 0.00000, 0.00000, -0.00543, -0.13902, 0.00250 },
-			{ 0.6545, -0.00112, 0.00000, 0.00000, -0.00520, -0.13326, 0.00940 },
-			{ 0.7923, -0.00072, 0.00000, 0.00000, -0.00274, -0.07047, 0.01303 },
-			{ 0.9045, 0.00004, 0.00000, 0.00000, 0.00035, 0.00864, 0.01363 },
-			{ 0.9729, 0.00097, 0.00000, 0.00000, 0.00255, 0.06492, 0.01273 },
-			{ 1.0000, 0.00136, 0.00000, 0.00000, 0.00343, 0.08755, 0.01230 },
+			{ 0.0271, 0.00022, 0.00000, 0.00000, 0.00000, -0.00005, -0.00115 },
+			{ 0.0955, 0.00070, 0.00000, 0.00000, -0.00012, -0.00258, -0.00380 },
+			{ 0.2077, 0.00055, 0.00000, 0.00000, -0.00149, -0.03166, -0.00520 },
+			{ 0.3455, -0.00040, 0.00000, 0.00000, -0.00401, -0.08561, -0.00296 },
+			{ 0.5000, -0.00110, 0.00000, 0.00000, -0.00455, -0.09716, 0.00262 },
+			{ 0.6545, -0.00134, 0.00000, 0.00000, -0.00135, -0.02892, 0.00737 },
+			{ 0.7923, -0.00054, 0.00000, 0.00000, 0.00570, 0.12143, 0.00816 },
+			{ 0.9045, 0.00100, 0.00000, 0.00000, 0.01256, 0.26793, 0.00599 },
+			{ 0.9729, 0.00210, 0.00000, 0.00000, 0.01618, 0.34517, 0.00313 },
+			{ 1.0000, 0.00254, 0.00000, 0.00000, 0.01756, 0.37466, 0.00191 },
 		},
 	},
 	passenger = {
 		degrees = 84.00,
-		clip = { 0.04405, 0.85129, 0.07957 },
+		clip = { 0.04427, 0.85251, 0.06277 },
 		blade = { -- part of the swing; blade shift in metres; blade turn
 			{ 0.0000, 0.00000, 0.00000, 0.00000, 0.00000, 0.00000, 0.00000 },
-			{ 0.0271, 0.00006, -0.00001, 0.00000, -0.00756, -0.03532, -0.00525 },
-			{ 0.0955, 0.00017, -0.00002, 0.00001, -0.02643, -0.12348, -0.01809 },
-			{ 0.2077, 0.00013, -0.00001, 0.00001, -0.05417, -0.25277, -0.03423 },
-			{ 0.3455, -0.00020, 0.00002, -0.00001, -0.08016, -0.37360, -0.04669 },
-			{ 0.5000, -0.00072, 0.00007, -0.00003, -0.09348, -0.43527, -0.05046 },
-			{ 0.6545, -0.00116, 0.00011, -0.00005, -0.09745, -0.45350, -0.04988 },
-			{ 0.7923, -0.00145, 0.00014, -0.00006, -0.09669, -0.44984, -0.04846 },
-			{ 0.9045, -0.00169, 0.00016, -0.00007, -0.09592, -0.44625, -0.04781 },
-			{ 0.9729, -0.00194, 0.00019, -0.00008, -0.09641, -0.44849, -0.04788 },
-			{ 1.0000, -0.00204, 0.00020, -0.00009, -0.09668, -0.44972, -0.04794 },
+			{ 0.0271, -0.00014, 0.00001, 0.00000, -0.00494, -0.03005, -0.00218 },
+			{ 0.0955, -0.00050, 0.00004, -0.00001, -0.01736, -0.10554, -0.00751 },
+			{ 0.2077, -0.00112, 0.00009, -0.00003, -0.03627, -0.22035, -0.01398 },
+			{ 0.3455, -0.00186, 0.00015, -0.00004, -0.05360, -0.32549, -0.01826 },
+			{ 0.5000, -0.00249, 0.00019, -0.00006, -0.06011, -0.36477, -0.01777 },
+			{ 0.6545, -0.00292, 0.00023, -0.00007, -0.05975, -0.36235, -0.01542 },
+			{ 0.7923, -0.00320, 0.00025, -0.00007, -0.05669, -0.34372, -0.01320 },
+			{ 0.9045, -0.00348, 0.00027, -0.00008, -0.05428, -0.32901, -0.01168 },
+			{ 0.9729, -0.00378, 0.00030, -0.00009, -0.05352, -0.32432, -0.01079 },
+			{ 1.0000, -0.00391, 0.00031, -0.00009, -0.05327, -0.32277, -0.01044 },
 		},
 	},
 }
@@ -243,4 +244,50 @@ if body and a0 and b0 and a1 and handle then
 			pose(0.5 - 0.5 * math.cos(2 * math.pi * phase))
 		end
 	end)
+end
+
+-- seats: the backrest turns about the hip; leaning back, the whole seat also slides ahead because the boot wall is close behind
+local ahead0, ahead1 = find("Hinge_Slide_A"), find("Hinge_Slide_B")
+local SEAT_BACK, SEAT_SLIDE = 22, 0.28 -- degrees, metres
+for _, side in ipairs({ "L", "R" }) do
+	local a, b, handle = find("Hinge_Seat_" .. side .. "_A"), find("Hinge_Seat_" .. side .. "_B"), find("Seatback_" .. side .. "_leather")
+	if body and a and b and handle and ahead0 and ahead1 then
+		local hinge = CFrame.new(body.CFrame:PointToObjectSpace(a.Position))
+		local axis = body.CFrame:VectorToObjectSpace(b.Position - a.Position).Unit
+		local ahead = body.CFrame:VectorToObjectSpace(ahead1.Position - ahead0.Position) * 10 -- one metre
+		local lower, upper = {}, {}
+		for _, p in ipairs(parts) do
+			if starts(p.Name, "Seat_" .. side .. "_") then
+				lower[p] = body.CFrame:ToObjectSpace(p.CFrame)
+			elseif starts(p.Name, "Seatback_" .. side .. "_") then
+				upper[p] = body.CFrame:ToObjectSpace(p.CFrame)
+			end
+		end
+
+		local amount = Instance.new("NumberValue") -- 0 upright, 1 leaned back
+		amount.Changed:Connect(function(k)
+			local slide = CFrame.new(ahead * (k * SEAT_SLIDE))
+			local turn = hinge * CFrame.fromAxisAngle(axis, math.rad(-SEAT_BACK * k)) * hinge:Inverse()
+			for p, rest in pairs(lower) do
+				p.CFrame = body.CFrame * slide * rest
+			end
+			for p, rest in pairs(upper) do
+				p.CFrame = body.CFrame * slide * turn * rest
+			end
+		end)
+
+		local leaned = false
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ObjectText = "Seat"
+		prompt.ActionText = "Lean back"
+		prompt.KeyboardKeyCode = Enum.KeyCode.T
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = handle
+		prompt.Triggered:Connect(function()
+			leaned = not leaned
+			prompt.ActionText = leaned and "Upright" or "Lean back"
+			TweenService:Create(amount, TweenInfo.new(TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Value = leaned and 1 or 0 }):Play()
+		end)
+	end
 end

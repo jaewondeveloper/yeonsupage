@@ -197,7 +197,7 @@ def build(res=.012):
     # ---- windscreen
     # Lines on the upper surfaces are single smooth curves in plan that share their end points, so they always meet in one spot.
     good = lambda v, px: (lambda p: p[np.isfinite(p).all(1)])(hit(v, px)); C0 = np.array([.381, .735])                              # C0: windscreen base corner
-    xc = lambda y: C0[0]-.128*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
+    xc = lambda y: C0[0]-SH.COWL*(1-(np.abs(y)/C0[1])**2.2)                                                                           # base of the windscreen
     xh = lambda y: 1.135-.115*(1-(np.abs(y)/.555)**2)          # its top edge: a shallow arc, as on the straight-down picture
     e = good('front', CV.PILLAR_IN); A = np.stack([e[:, 0]-C0[0], (e[:, 0]-C0[0])**2], 1); ec = np.linalg.lstsq(A, e[:, 1]-C0[1], rcond=None)[0]; C1 = np.array([1.13, .555])
     ye = lambda x: (lambda t: C0[1]+ec[0]*t+ec[1]*t*t)(np.clip(np.asarray(x, float), .2, 1.45)-C0[0])                                 # its side edge
@@ -249,7 +249,7 @@ def build(res=.012):
     door = cut(sd(lambda x, y, z: np.maximum(np.maximum(dr(x, y, z), df_(x, y, z)), np.where(x > 2.1, 9, bl(x, y, z))))); add('Door/skin', door.panel(.0045), 'paint', True); SKIN = door
     wr = reg('side', CV.WINDOW); REG.update(door=door, quarter=lambda x, y, z: np.where(y > .35, np.maximum(wr(x, y, z), -gb(x, y, z)), 9), aperture=lambda x, y, z: np.where(y > .35, np.minimum(np.maximum(np.maximum(np.maximum(dr(x, y, z), df_(x, y, z)), -si(x, y, z)), np.where(x > 2.1, 9, bl(x, y, z))), np.maximum(wr(x, y, z), gb(x, y, z))), 9)-.003)
     rb = cut(lambda x, y, z: np.where(x > 2.7, z-zb(x), 9), .0014); add('BumperRear/skin', rb.panel(.012, .0016), 'trim_black')
-    q0 = hit('side', [(1550, 1037.2)])[0]; tv = bar.v[bar.v[:, 0] > bar.v[:, 0].max()-.007]; q1 = tv[tv[:, 2].argmax()]+[0, 0, .0003];          # the joint runs to the real tip of the lamp opening; the wing's lower edge carries on as the upper edge of that opening
+    q0 = hit('side', [(1550, 1037.2)])[0]; q1 = hit('front', [tuple(CV.BAR_T[0])])[0]-[0, 0, .0012];          # the joint runs to the real tip of the lamp opening; the wing's lower edge carries on as the upper edge of that opening
     fs = lambda x, y, z: (q1[2]+(q0[2]-q1[2])*np.clip((x-q1[0])/(q0[0]-q1[0]), 0, 2)-z)*.95          # wing joint: straight from the wheel arch to the lamp tip
     def ab(x, y, z): a, m = uv('front', x, y, z); return (a[..., 1]-np.interp(a[..., 0], *CV.BAR_T.T))*m          # beyond the lamp tip the lamp itself is the joint
     M = refine(M, q1-[.02, .04, .03], q1+[.03, .04, .03], 2)
