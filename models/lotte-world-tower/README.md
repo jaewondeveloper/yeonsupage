@@ -3,7 +3,7 @@
 A fan-made model of the outside of the tower. It is an asset only and is not used on any page yet.
 
 - `lotte_world_tower.glb`: real size in metres (555 m), Draco compressed, for the web.
-- `lotte_world_tower_roblox.glb`: one fifth of real size (111 m, about 400 studs). 308 parts, about 480,000 triangles, no part over 15,000. Import it into Studio with Scale Unit = Meter. Scale it with the model's Scale property; 5 is real size, and no part reaches the 2048 stud limit below 8.
+- `lotte_world_tower_roblox.glb`: one fifth of real size (111 m, about 400 studs). 338 parts, about 480,000 triangles, no part over 15,000. Import it into Studio with Scale Unit = Meter. Scale it with the model's Scale property; 5 is real size, and no part reaches the 2048 stud limit below 8.
 - `LotteTowerLights.lua`: the evening lights, for a Script inside the tower model (see below).
 - `source/`: `python build.py out` writes both files and a Blender file (bpy 4.5, numpy, scipy, Pillow). `form.py` holds the shape and the floor levels, `tower.py` every part, `media.py` the pictures on the facade, `check.py` the limits, `dents.py` that the outline never dips inwards (by more than 0.1 m).
 
@@ -21,7 +21,7 @@ If the model has to be lighter, `Fin_Brackets_*`, `Window_Bars_*` and `Window_Po
 
 ## Evening lights
 
-As on the real tower, the building stays dark and lines of light at the storeys form pictures. The crown and the crossing steel under it glow in colours that go with the picture, a white line runs up each slot, rooms are lit, and red warning lights blink about every 88 m.
+As on the real tower, the building stays dark and lines of light at the storeys form pictures. The crown and the crossing steel under it glow in colours that go with the picture, white lines run up both slots (every `LINE_REST` seconds light travels along them from the foot, from the top or from the middle, on both sides at once), rooms are lit, and red warning lights blink about every 88 m.
 
 Put the script into a Script inside the tower model. The lights come on at `Lighting.ClockTime` 18 and go out at 6; set ClockTime to 19 or `ALWAYS_ON = true` to see them at once. `PROGRAMME` lists the pictures in order: `Taegeukgi`, `Korea`, `Rocord`, `Blossom`, `Heart`, `Moon`, `Santa`, `Tree`. Take out any that are not wanted. `REALISTIC = false` leaves the Lighting settings of the place alone.
 

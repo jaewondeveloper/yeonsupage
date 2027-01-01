@@ -45,6 +45,9 @@ local COLOURS = {
 }
 local LINE = { 1, 0.94, 0.80 }
 local AMBER, COOL = { 1, 0.62, 0.22 }, { 0.86, 0.94, 1 }
+-- the white lines in the two slots: now and then light runs along them, in turn from the foot up, from the top down and from the middle outwards
+local LINE_REST = 14 -- seconds of steady light between two runs
+local LINE_RUN = 4 -- how long one run takes
 local STEPS = 15 -- updates per second
 
 local Lighting = game:GetService("Lighting")
@@ -216,6 +219,25 @@ local function picture(name, t) -- shows one picture, t seconds after it began; 
 	end
 end
 
+-- brightness of the white line at height u (0 = foot, 1 = top); only the brightness changes, never the colour
+local STEADY, LOW = 0.78, 0.10
+local function lineGlow(u, s)
+	if s < 6 then
+		return STEADY * smooth((s - 1 - 4 * u) / 0.8) -- switching on
+	end
+	local turn = LINE_REST + LINE_RUN + 1
+	local t = (s - 6) % turn - LINE_REST
+	if t <= 0 then
+		return STEADY
+	elseif t < 1 then
+		return STEADY + (LOW - STEADY) * smooth(t) -- first the whole line sinks
+	end
+	local kind = math.floor((s - 6) / turn) % 3
+	local way = kind == 0 and u or kind == 1 and 1 - u or math.abs(u - 0.5) * 2 -- up, down, outwards
+	local front = (t - 1) / LINE_RUN * 1.45 - way
+	return LOW + (STEADY - LOW) * smooth(front / 0.15) + (1 - STEADY) * smooth(front / 0.15) * (1 - smooth((front - 0.15) / 0.30))
+end
+
 local function step(dt)
 	if DAY_MINUTES > 0 then
 		Lighting.ClockTime = (Lighting.ClockTime + dt * 24 / (DAY_MINUTES * 60)) % 24
@@ -235,8 +257,8 @@ local function step(dt)
 
 	all(halls, AMBER, 0.9 * smooth(since / 2))
 	all(beacons, COLOURS.red, 0.10 + 0.90 * math.clamp(0.5 + 2.5 * math.sin(math.pi * blink), 0, 1)) -- one second on, one second off
-	for _, p in ipairs(slots) do -- a white line runs up both slots
-		local a = smooth((since - 1 - 0.8 * p.order) / 1)
+	for _, p in ipairs(slots) do -- the white lines on both sides of the tower
+		local a = lineGlow(p.order / #slots, since)
 		light(p, a * LINE[1], a * LINE[2], a * LINE[3])
 	end
 

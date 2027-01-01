@@ -212,10 +212,11 @@ def parts():
     for n, z0, z1, f in (('A', 476., 489., True), ('B', 476., 489., False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
     two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .46, sum(depth(k, 0))-.46, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
     two('Crown_Light', line([507.9], .55, .10, 2, off=.10), 'light')
-    for i, (z0, z1) in enumerate(ZONES+[(GLASS_TOP, 553.)], 1):
+    zl = np.linspace(ZONES[0][0], 553., 41)          # the white lines, in forty pieces from the foot up so that light can run along them; each piece holds all four lines, so both sides always move together
+    for i, (z0, z1) in enumerate(zip(zl[:-1], zl[1:]), 1):
         r = rows(z0, z1); e = []
         for s in (1, -1): t = W.tip(r); w = 1/(BAY*A(r)/36.5); a, n = W.at(s*(t-.72*w), r, EDGE+.03); b, _ = W.at(s*(t-.22*w), r, EDGE+.03); a, b = (b, a) if s > 0 else (a, b); e.append(quads(a[:-1], b[:-1], b[1:], a[1:]))
-        two(f'Slot_Light_{i}', merge(e), 'panel')
+        m = merge(e); add(f'Slot_Light_{i:02d}', merge([m, m.turn()]), 'panel')
     import media
     for n, m in media.frames().items(): add(n, m, 'glass')
     add('Night_Lobby', lobby(), 'glass')
