@@ -5,7 +5,7 @@ A fan-made model of the outside of the tower. It is an asset only and is not use
 - `lotte_world_tower.glb`: real size in metres (555 m), Draco compressed, for the web.
 - `lotte_world_tower_roblox.glb`: one fifth of real size (111 m, about 400 studs). 308 parts, about 480,000 triangles, no part over 15,000. Import it into Studio with Scale Unit = Meter. Scale it with the model's Scale property; 5 is real size, and no part reaches the 2048 stud limit below 8.
 - `LotteTowerLights.lua`: the evening lights, for a Script inside the tower model (see below).
-- `source/`: `python build.py out` writes both files and a Blender file (bpy 4.5, numpy, scipy, Pillow). `form.py` holds the shape and the floor levels, `tower.py` every part, `media.py` the pictures on the facade, `check.py` the limits.
+- `source/`: `python build.py out` writes both files and a Blender file (bpy 4.5, numpy, scipy, Pillow). `form.py` holds the shape and the floor levels, `tower.py` every part, `media.py` the pictures on the facade, `check.py` the limits, `dents.py` that the outline never dips inwards (by more than 0.1 m).
 
 ## Parts
 
@@ -29,7 +29,7 @@ A picture is a set of parts `Show_<picture>_<frame>_<colour>`. The script hides 
 
 ## Where the shape comes from
 
-- Outline: solved from six photographs together with their cameras, then smoothed so that the edges only bend inwards; the finished model is 0.5 to 1.2 m off the traced outlines.
+- Outline: solved from six photographs together with their cameras, then smoothed so that the outline never dips inwards; the finished model is 0.5 to 1.2 m off the traced outlines.
 - Plan, slot and storey heights: structural paper on the tower in the Magazine of the Korea Concrete Institute (2014) and the architect's section drawing. Width of the glass 71.8 m.
 - Estimated by eye from photographs: depth of fins and slots, the steelwork and stairs in the crown, terraces, sky decks, canopy and doors. The crown follows the photographs, which show it wider than the early section drawing.
 - Not modelled: the interior and the shopping mall. The block on one side only marks where the mall joins on.

@@ -52,11 +52,12 @@ def louvres(z0, n):
     return merge(D), merge(L)
 def slot(z, p): return diag(p, float(T(z)), z)
 DEEP = 2.3          # how far the glass in the slot lies behind the edges of the wings
+EDGE = .86          # the edges stand out as far as the fins: as the tower narrows the fins end there one by one, and without this each end leaves a small dip in the outline
 def slot_edge(z0, z1):
     """white metal edges of the two wings on both sides of a slot: a raised strip on the outside and the return wall into the slot. Half A carries both slots' edges on its side"""
     L = []; Z = rows(z0, z1); t = W.tip(Z); w = .95/(BAY*A(Z)/36.5)
     for s in (1, -1):
-        a, n = W.at(s*(t-w), Z); b, nb = W.at(s*t, Z); a1, b1 = a+n*.34, b+nb*.34; q = np.stack([np.sqrt(.5)*(1 if s > 0 else -1)*np.ones(len(Z)), np.sqrt(.5)*(-1 if s > 0 else 1)*np.ones(len(Z)), 0*Z], 1); c = b-q*(DEEP+.6)
+        a, n = W.at(s*(t-w), Z); b, nb = W.at(s*t, Z); a1, b1 = a+n*EDGE, b+nb*EDGE; q = np.stack([np.sqrt(.5)*(1 if s > 0 else -1)*np.ones(len(Z)), np.sqrt(.5)*(-1 if s > 0 else 1)*np.ones(len(Z)), 0*Z], 1); c = b-q*(DEEP+.6)
         S_ = [(a, a1), (a1, b1), (b1, c)]
         if z0 >= GLASS_TOP: S_.append((c, a))          # above the glass the edge is a closed column
         for u, v in S_: u, v = (v, u) if s > 0 else (u, v); m = quads(u[:-1], v[:-1], v[1:], u[1:]); L.append(m)
@@ -65,7 +66,7 @@ def joints(z0, z1):
     """fine dark joints between the metal panels, one per storey"""
     c, h, X = [], [], []
     for s in (1, -1):
-        z = FL[(FL > z0) & (FL < z1)] if z0 < GLASS_TOP-1 else np.arange(z0+2, z1, 3.25); t = W.tip(z); w = .95/(BAY*A(z)/36.5); p, n = W.at(s*(t-w/2), z, .335); c.append(p); h.append(np.tile([.012, .45, .025], (len(z), 1))); X.append(np.stack([n, np.stack([-n[:, 1], n[:, 0], 0*z], 1), np.tile([0, 0, 1.], (len(z), 1))], 1))
+        z = FL[(FL > z0) & (FL < z1)] if z0 < GLASS_TOP-1 else np.arange(z0+2, z1, 3.25); t = W.tip(z); w = .95/(BAY*A(z)/36.5); p, n = W.at(s*(t-w/2), z, EDGE-.005); c.append(p); h.append(np.tile([.012, .45, .025], (len(z), 1))); X.append(np.stack([n, np.stack([-n[:, 1], n[:, 0], 0*z], 1), np.tile([0, 0, 1.], (len(z), 1))], 1))
     return box(np.concatenate(c), np.concatenate(h), np.concatenate(X))
 TERR = [(54.5, 59.0), (63.5, 68.0), (72.5, 77.0), (81.5, 86.0)]          # open terraces in the slot
 def slot_wall(z0, z1, back=0., e=.05):
@@ -197,7 +198,7 @@ def beacons():
     c = np.array(c); c = np.r_[c, c*[-1, -1, 1]]; L = []          # and their glow on the glass, which cannot be seen by day
     for z in (55., 143, 225, 313, 405, 492):
         i = int(np.searchsorted(FL, z, 'right'))-1; h = FL[i+1]-FL[i]; t = float(W.tip(z)); k = np.array([-t+1., -t*.5, 0., t*.5, t-1.]); P_ = [W.at(k+a, FL[i]+h*f, .14)+(np.c_[-k-a, np.full(5, i+f)],) for a, f in ((.7, .04), (-.7, .04), (-.7, .34), (.7, .34))]; L.append(quads(*[x[0] for x in P_], n=tuple(x[1] for x in P_), uv=tuple(x[2] for x in P_)))
-    return [(lambda m: merge([m, m.turn()]))(merge(l)) for l in (L[:3], L[3:])], [box(c[(c[:, 2] >= a) & (c[:, 2] < b)], [.34, .34, .34]) for a, b in ((0, 180), (180, 309), (309, 418), (418, 560))]
+    return [(lambda m: merge([m, m.turn()]))(merge(l)) for l in (L[:3], L[3:])], [box(c[(c[:, 2] >= a) & (c[:, 2] < b)], [.16, .16, .20]) for a, b in ((0, 180), (180, 309), (309, 418), (418, 560))]
 def parts():
     O = {}
     def add(n, m, mat): m = clean(m); k = (np.cross(m.v[:, 1]-m.v[:, 0], m.v[:, 2]-m.v[:, 0])*m.n.mean(1)).sum(1) > 0; O[n] = (Mesh(m.v[k], m.n[k], m.uv[k]), mat)          # slivers folded over in the tight corner go
@@ -209,11 +210,11 @@ def parts():
     for z, n in PLANT: a, b = louvres(z, n); two(f'Louvres_{int(z)}', a, 'louvre'); two(f'Louvre_Slats_{int(z)}', b, 'slat')
     a, b, c = terraces(); two('Terrace_Fronts', a, 'panel'); two('Terrace_Recess', b, 'slat'); two('Terrace_Plants', c, 'plant')
     for n, z0, z1, f in (('A', 476., 489., True), ('B', 476., 489., False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
-    two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .36, .10, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
+    two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .46, sum(depth(k, 0))-.46, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
     two('Crown_Light', line([507.9], .55, .10, 2, off=.10), 'light')
     for i, (z0, z1) in enumerate(ZONES+[(GLASS_TOP, 553.)], 1):
         r = rows(z0, z1); e = []
-        for s in (1, -1): t = W.tip(r); w = 1/(BAY*A(r)/36.5); a, n = W.at(s*(t-.72*w), r, .37); b, _ = W.at(s*(t-.22*w), r, .37); a, b = (b, a) if s > 0 else (a, b); e.append(quads(a[:-1], b[:-1], b[1:], a[1:]))
+        for s in (1, -1): t = W.tip(r); w = 1/(BAY*A(r)/36.5); a, n = W.at(s*(t-.72*w), r, EDGE+.03); b, _ = W.at(s*(t-.22*w), r, EDGE+.03); a, b = (b, a) if s > 0 else (a, b); e.append(quads(a[:-1], b[:-1], b[1:], a[1:]))
         two(f'Slot_Light_{i}', merge(e), 'panel')
     import media
     for n, m in media.frames().items(): add(n, m, 'glass')

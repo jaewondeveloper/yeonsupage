@@ -15,7 +15,7 @@ def _bow(x, y, stiff=60.):
 A = _bow(K, [35.9, 35.9, 35.9, 35.3, 32.2, 28.3, 23.6, 19.1, 15.1, 12.1, 9.05])          # largest half width of the glass; the photographs show the tips of the fins, 0.7 m further out, which puts the glass on the 71.8 m of the plan
 C = _bow(K, [41.1, 41.3, 41.2, 40.8, 37.6, 33.3, 28.3, 23.6, 19.3, 15.5, 11.95])          # reach of the round corner
 T = _bow(K, [45.0, 45.0, 44.6, 43.2, 40.9, 35.8, 29.2, 23.0, 18.4, 13.5, 7.75])          # reach of the slot edge, along the diagonal through both slots
-S = _smooth([0, 150, 300, 430, 515, 555], [2.05, 2.3, 3.35, 4.1, 4.65, 4.7])          # half the slot
+S = _smooth([0, 110, 170, 350, 555], [2.1, 2.1, 2.3, 3.45, 4.76], 90)          # half the slot
 G = _smooth(K, [0, 0, 0, 0, .3, 1.5, 2.7, 3.7, 4.4, 4.8, 5.1], 60)          # where along the face the largest width lies
 GLASS_TOP, ROOF, TOP = 507., 516., 555.
 # floors: (first level, height, number) from the section and the published storey heights
