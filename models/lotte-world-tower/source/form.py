@@ -6,11 +6,17 @@ from scipy.ndimage import gaussian_filter1d
 K = [0, 70, 140, 200, 260, 320, 380, 430, 475, 515, 555]
 def _smooth(x, y, w=14):
     z = np.arange(-80, 640, 2.); f = PC(x, y)(np.clip(z, 0, 555)); m = np.interp(z, [555, 640], [0, 1]); d = (y[-1]-y[-2])/(x[-1]-x[-2]); return lambda q, g=gaussian_filter1d(f+np.maximum(z-555, 0)*d, w/2): np.interp(q, z, g)
-A = _smooth(K, [35.9, 35.9, 35.9, 35.3, 32.2, 28.3, 23.6, 19.1, 15.1, 12.1, 9.05])          # largest half width of the glass; the photographs show the tips of the fins, 0.7 m further out, which puts the glass on the 71.8 m of the plan
-C = _smooth(K, [41.1, 41.3, 41.2, 40.8, 37.6, 33.3, 28.3, 23.6, 19.3, 15.5, 11.95])          # reach of the round corner
-T = _smooth(K, [45.0, 45.0, 44.6, 43.2, 40.9, 35.8, 29.2, 23.0, 18.4, 13.5, 7.75])          # reach of the slot edge, along the diagonal through both slots
+def _bow(x, y, stiff=60.):
+    """like _smooth, but the curve may only bend inwards, never back out, as on the building: the measured values alone leave a faint wave"""
+    from scipy.optimize import lsq_linear
+    z = np.arange(0, 556, 5.); n = len(z); J = np.tril(np.ones((n, n)), -1)*5; H = np.column_stack([np.ones(n), z, -J@J]); M = np.array([np.interp(z, z, H[:, j])[np.searchsorted(z, x)] for j in range(n+2)]).T; D = np.zeros((n-1, n+2)); D[:, 2:] = np.diff(np.eye(n), axis=0)*stiff*100
+    g = np.where(np.asarray(x) < 150, 8., 1.)          # the foot is known from the plan
+    r = lsq_linear(np.vstack([M*g[:, None], D]), np.r_[np.asarray(y)*g, np.zeros(n-1)], bounds=(np.r_[-np.inf, -np.inf, np.zeros(n)], np.inf), max_iter=400); f = H@r.x; q = np.r_[-80, z, 640]; f = np.r_[f[0], f, f[-1]+85*(f[-1]-f[-2])/5]; return lambda v: PC(q, f)(v)
+A = _bow(K, [35.9, 35.9, 35.9, 35.3, 32.2, 28.3, 23.6, 19.1, 15.1, 12.1, 9.05])          # largest half width of the glass; the photographs show the tips of the fins, 0.7 m further out, which puts the glass on the 71.8 m of the plan
+C = _bow(K, [41.1, 41.3, 41.2, 40.8, 37.6, 33.3, 28.3, 23.6, 19.3, 15.5, 11.95])          # reach of the round corner
+T = _bow(K, [45.0, 45.0, 44.6, 43.2, 40.9, 35.8, 29.2, 23.0, 18.4, 13.5, 7.75])          # reach of the slot edge, along the diagonal through both slots
 S = _smooth([0, 150, 300, 430, 515, 555], [2.05, 2.3, 3.35, 4.1, 4.65, 4.7])          # half the slot
-G = _smooth(K, [0, 0, 0, 0, .3, 1.5, 2.7, 3.7, 4.4, 4.8, 5.1])          # where along the face the largest width lies
+G = _smooth(K, [0, 0, 0, 0, .3, 1.5, 2.7, 3.7, 4.4, 4.8, 5.1], 60)          # where along the face the largest width lies
 GLASS_TOP, ROOF, TOP = 507., 516., 555.
 # floors: (first level, height, number) from the section and the published storey heights
 def _floors():

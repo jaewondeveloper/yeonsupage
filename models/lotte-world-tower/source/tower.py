@@ -99,7 +99,7 @@ def deck(z0, z1, flip=False):
     top, bot = O(z1, .25)[:, :2], O(z0+.5, .25)[:, :2]; f.append(plate(top, z1, .75)); low = plate(O(z0+.25, -.1)[:, :2], z0+.5, .30); c = O(z1+1.15, .1); f += [beam(c[:-1], c[1:], .07, .07), beam(O(z1, .1), c, .06, .06), beam(O(z1+.6, .1)[:-1], O(z1+.6, .1)[1:], .05, .05)]
     under = O(z0+.2, .1); mid = diag(0., q-.2, z0-1.6); f.append(Mesh(np.stack([np.broadcast_to(mid, under[1:].shape), under[1:], under[:-1]], 1), np.repeat((lambda n: n/np.linalg.norm(n, axis=1)[:, None])(np.cross(under[1:]-mid, under[:-1]-mid))[:, None], 3, 1)))
     r = [merge(g), merge(f), low]; return [m.turn() for m in r] if flip else r
-def diagrid(z0, z1, off, w, sides=8, n=3, h=12.):
+def diagrid(z0, z1, off, w, sides=8, n=4, h=9.):
     """crossing tubes: lozenges two storeys of tubes high, n across each half"""
     L = []; N = int(round((z1-z0)/h)); Z = np.linspace(z0, z1, N+1)
     for i, (a, b) in enumerate(zip(Z[:-1], Z[1:])):
@@ -113,7 +113,7 @@ RINGS = np.array([516., 522.5, 529., 535.5, 542., 548.5])
 def crown():
     """open steelwork above the glass: ring beams, walkways, inner frames with stairs, caps"""
     st, wk = [], []
-    for z, h in [(508.0, 1.0), (510.4, .8), (512.8, .8)]+[(z, .55) for z in np.r_[RINGS, 553.6]]: st.append(line([z], h, .30, 2, off=-.55))
+    for z, h in [(508.0, 1.0), (510.4, .8), (512.8, .8)]+[(z, .75) for z in np.r_[RINGS, 553.6]]: st.append(line([z], h, .30, 2, off=-.55))
     def band(z, a, b, t):
         k = np.linspace(-1, 1, 41)*float(W.tip(z))*.97; p, _ = W.at(k[::-1], z, a); q, _ = W.at(k[::-1], z, b); dz = np.array([0, 0, t]); return merge([quads(p[:-1], p[1:], q[1:], q[:-1]), quads(q[:-1]-dz, q[1:]-dz, p[1:]-dz, p[:-1]-dz), quads(q[1:]-dz, q[:-1]-dz, q[:-1], q[1:])])
     for z in RINGS[1:]:
@@ -165,6 +165,39 @@ def doors():
     return merge(D), merge(F_)
 def ground():
     o = outline(1., 9.); e = outline(1., 1.2); return plate(o, -.30, .30), plate(e, 0., .30)
+def cross_lights(z0, z1, off, w, h, n=4):
+    """light lines along the crossing steel, laid on the outside of the wall"""
+    L = []; N = int(round((z1-z0)/h)); Z = np.linspace(z0, z1, N+1)
+    for i, (a, b) in enumerate(zip(Z[:-1], Z[1:])):
+        for j in range(2*n):
+            u0, u1 = (j, j+1) if (i+j) % 2 == 0 else (j+1, j); m = np.linspace(0, 1, 13); z = a+(b-a)*m; k = ((u0+(u1-u0)*m)/n-1)*(W.tip(z)-2.3/(BAY*A(z)/36.5)-.1); p, q = W.at(k, z, off); t = np.gradient(p, axis=0); s = np.cross(t, q); s /= np.linalg.norm(s, axis=1)[:, None]; o = p-s*w/2, p+s*w/2; L.append(quads(o[0][:-1], o[1][:-1], o[1][1:], o[0][1:], (q[:-1], q[:-1], q[1:], q[1:]), [np.zeros((12, 2))+[.3, .12]]*4))
+    return merge(L)
+def lit_windows(seed=11, groups=3):
+    """panes that light up at night, in three groups for every height zone; whole runs of a floor or single rooms, as on night photographs"""
+    r = np.random.default_rng(seed); O = [[] for _ in range(4*groups)]; plant = [i for z, n in PLANT for i in range(int(np.argmin(np.abs(FL-z))), int(np.argmin(np.abs(FL-z)))+n)]
+    for side in range(2):
+        for i in range(1, len(FL)-1):
+            if i in plant: continue
+            a, h = FL[i], FL[i+1]-FL[i]; zone = sum(a >= z[1]-.1 for z in ZONES[:3]); full, some = ((.34 if a < 105 else .07, .06), (.04, .05), (.10, .20), (.16, .10))[zone]; t = float(W.tip(a+h)); j = np.arange(int(-2*t)+1, int(2*t)-1); on = np.zeros(len(j), bool); p = r.random()
+            if p < full: s = r.integers(0, len(j)); on[s:s+r.integers(10, 60)] = True
+            elif p < full*1.35: on[:] = True
+            on |= r.random(len(j)) < some; j = j[on]
+            if not len(j): continue
+            k0, k1 = j/2+.035, j/2+.465; z0, z1 = a+h*.28, a+h*.94; P_ = [W.at(k, z, .10) for k, z in ((k1, z0), (k0, z0), (k0, z1), (k1, z1))]; u = [np.c_[-k, np.full(len(k), i+f)] for k, f in ((k1, .28), (k0, .28), (k0, .94), (k1, .94))]; q = quads(*[x[0] for x in P_], n=tuple(x[1] for x in P_), uv=u); O[3*zone+r.integers(0, groups)].append(q.turn() if side else q)
+    return [merge(x) for x in O]
+def lobby():
+    """the tall glass hall at the foot, lit from inside"""
+    L = []
+    for i in range(4): a, h = FL[i], FL[i+1]-FL[i]; t = float(W.tip(a+h)); j = np.arange(int(-2*t)+1, int(2*t)-1); k0, k1 = j/2+.03, j/2+.47; P_ = [W.at(k, z, .10) for k, z in ((k1, a+h*.06), (k0, a+h*.06), (k0, a+h*.94), (k1, a+h*.94))]; u = [np.c_[-k, np.full(len(k), i+f)] for k, f in ((k1, .3), (k0, .3), (k0, .9), (k1, .9))]; L.append(quads(*[x[0] for x in P_], n=tuple(x[1] for x in P_), uv=u))
+    m = merge(L); return merge([m, m.turn()])
+def beacons():
+    """red aviation lights: groups of three lamps, all round the building about every 88 m, as on night photographs"""
+    c, O = [], []
+    for z in (55., 143, 225, 313, 405, 492, 554): t = float(W.tip(z)); c += [W.at(k+d, z, .55)[0] for k in (-t+.75, -t*.5, 0., t*.5, t-.75) for d in (-.4, 0., .4)]
+    c = np.array(c); c = np.r_[c, c*[-1, -1, 1]]; L = []          # and their glow on the glass, which cannot be seen by day
+    for z in (55., 143, 225, 313, 405, 492):
+        i = int(np.searchsorted(FL, z, 'right'))-1; h = FL[i+1]-FL[i]; t = float(W.tip(z)); k = np.array([-t+1., -t*.5, 0., t*.5, t-1.]); P_ = [W.at(k+a, FL[i]+h*f, .14)+(np.c_[-k-a, np.full(5, i+f)],) for a, f in ((.7, .04), (-.7, .04), (-.7, .34), (.7, .34))]; L.append(quads(*[x[0] for x in P_], n=tuple(x[1] for x in P_), uv=tuple(x[2] for x in P_)))
+    return [(lambda m: merge([m, m.turn()]))(merge(l)) for l in (L[:3], L[3:])], [box(c[(c[:, 2] >= a) & (c[:, 2] < b)], [.34, .34, .34]) for a, b in ((0, 180), (180, 309), (309, 418), (418, 560))]
 def parts():
     O = {}
     def add(n, m, mat): m = clean(m); k = (np.cross(m.v[:, 1]-m.v[:, 0], m.v[:, 2]-m.v[:, 0])*m.n.mean(1)).sum(1) > 0; O[n] = (Mesh(m.v[k], m.n[k], m.uv[k]), mat)          # slivers folded over in the tight corner go
@@ -172,16 +205,23 @@ def parts():
     for i, (a, b) in enumerate(ZONES, 1):
         t = 435. if i == 4 else b; two(f'Glass_{i}', wall(a, t), 'glass'); two(f'Fins_{i}', fins(a, b), 'white'); two(f'Fin_Brackets_{i}', brackets(a, b), 'white'); z = FL[(FL > a+.1) & (FL <= b+.1)]; two(f'Floor_Lines_{i}', line(z, .13, .08), 'frame'); h = np.diff(FL)[[int(np.argmin(np.abs(FL-x))) for x in z if x < FL[-1]-.1]]; two(f'Window_Bars_{i}', line(z[:len(h)]+h*.24, .055, .05), 'frame')
         k = np.arange(-20, 20)+.5; two(f'Window_Posts_{i}', merge([m for x in k for m in [fin(x, a, b, .06, 0., .07, .015)] if m]), 'frame'); two(f'Slot_Edges_{i}', slot_edge(a, b), 'panel'); two(f'Slot_Joints_{i}', joints(a, b), 'dark'); two(f'Slot_Glass_{i}', slot_wall(a, b), 'slot_glass'); two(f'Slot_Frames_{i}', slot_trim(a, b), 'frame')
-    two('Glass_Top', wall(435., GLASS_TOP), 'glass_top'); two('Glass_Top_Lining', wall(435., GLASS_TOP, -3.2, sub=1), 'lining'); two('Diagrid_Lower', diagrid(435., 507., -1.1, .62), 'white'); two('Diagrid_Crown', diagrid(507., 555., -1.5, .42, h=16.), 'white')
+    two('Glass_Top', wall(435., GLASS_TOP), 'glass_top'); two('Glass_Top_Lining', wall(435., GLASS_TOP, -3.2, sub=1), 'lining'); two('Diagrid_Lower', diagrid(435., 507., -1.1, .55), 'white'); two('Diagrid_Crown', diagrid(507., 555., -1.5, .42, sides=6, h=8.), 'white')
     for z, n in PLANT: a, b = louvres(z, n); two(f'Louvres_{int(z)}', a, 'louvre'); two(f'Louvre_Slats_{int(z)}', b, 'slat')
     a, b, c = terraces(); two('Terrace_Fronts', a, 'panel'); two('Terrace_Recess', b, 'slat'); two('Terrace_Plants', c, 'plant')
-    for n, z0, z1, f in (('A', 475.5, 488.5, True), ('B', 466.5, 479.5, False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
+    for n, z0, z1, f in (('A', 476., 489., True), ('B', 476., 489., False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
     two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .36, .10, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
-    two('Crown_Light', line([507.6], .22, .16, 2, off=.05), 'light')
+    two('Crown_Light', line([507.9], .55, .10, 2, off=.10), 'light')
     for i, (z0, z1) in enumerate(ZONES+[(GLASS_TOP, 553.)], 1):
         r = rows(z0, z1); e = []
-        for s in (1, -1): p, n = W.at(s*(W.tip(r)-.06), r, .36); e.append(beam(p[:-1], p[1:], .12, .10))
-        two(f'Slot_Light_{i}', merge(e), 'light')
+        for s in (1, -1): t = W.tip(r); w = 1/(BAY*A(r)/36.5); a, n = W.at(s*(t-.72*w), r, .37); b, _ = W.at(s*(t-.22*w), r, .37); a, b = (b, a) if s > 0 else (a, b); e.append(quads(a[:-1], b[:-1], b[1:], a[1:]))
+        two(f'Slot_Light_{i}', merge(e), 'panel')
+    import media
+    for n, m in media.frames().items(): add(n, m, 'glass')
+    add('Night_Lobby', lobby(), 'glass')
+    for nm, m in (('Lower', cross_lights(435., 507., .115, .45, 9.)), ('Crown', cross_lights(507., 555., .50, .30, 8.))): two(f'Diagrid_Light_{nm}', m, 'glass_top' if nm == 'Lower' else 'white')
+    for i, m in enumerate(lit_windows()): add(f'Night_Windows_{i//3+1}_{i%3+1}', m, 'glass')
+    glow, lamps = beacons(); [add(f'Beacons_Glow_{i}', m, 'glass') for i, m in enumerate(glow, 1)]
+    for i, m in enumerate(lamps, 1): add(f'Beacons_{i}', m, 'beacon')
     a, b, c, d = canopy(); add('Canopy', a, 'panel'); add('Canopy_Ceiling_Light', b, 'warm'); add('Canopy_Grid', c, 'frame'); add('Canopy_Edge_Light', d, 'warm'); a, b, c = link(); add('Mall_Link_Glass', a, 'glass'); add('Mall_Link_Frame', b, 'frame'); add('Mall_Link_Roof', c, 'panel'); a, b = doors(); add('Doors', a, 'glass_clear'); add('Door_Frames', b, 'dark'); a, b = ground(); add('Plaza', a, 'paving'); add('Plinth', b, 'paving')
     return O
 if __name__ == '__main__':
