@@ -48,7 +48,7 @@ def louvres(z0, n):
     """plant storeys: dark slatted bands in the middle of every face, eight bays wide"""
     L, D = [], []; i = int(np.argmin(np.abs(FL-z0)))
     for f in range(i, i+n):
-        a, b = FL[f], FL[f+1]; h = b-a; kf = float(np.round(face_k((a+b)/2))); lo, hi = a+h*.16, a+h*.74; D += [wall(lo, hi, .12, kf-4, kf+4), wall(lo, hi, .12, -kf-4, -kf+4)]; L += [line(np.linspace(lo+.15, hi-.15, 6), .14, .16, 1, kf-4, kf+4, .12), line(np.linspace(lo+.15, hi-.15, 6), .14, .16, 1, -kf-4, -kf+4, .12)]
+        a, b = FL[f], FL[f+1]; h = b-a; kf = float(np.round(face_k((a+b)/2))); lo, hi = a+h*.24, a+h*.66; D += [wall(lo, hi, .12, kf-4, kf+4), wall(lo, hi, .12, -kf-4, -kf+4)]; L += [line(np.linspace(lo+.15, hi-.15, 6), .14, .16, 1, kf-4, kf+4, .12), line(np.linspace(lo+.15, hi-.15, 6), .14, .16, 1, -kf-4, -kf+4, .12)]
     return merge(D), merge(L)
 def slot(z, p): return diag(p, float(T(z)), z)
 DEEP = 2.3          # how far the glass in the slot lies behind the edges of the wings
@@ -173,8 +173,8 @@ def parts():
         t = 435. if i == 4 else b; two(f'Glass_{i}', wall(a, t), 'glass'); two(f'Fins_{i}', fins(a, b), 'white'); two(f'Fin_Brackets_{i}', brackets(a, b), 'white'); z = FL[(FL > a+.1) & (FL <= b+.1)]; two(f'Floor_Lines_{i}', line(z, .13, .08), 'frame'); h = np.diff(FL)[[int(np.argmin(np.abs(FL-x))) for x in z if x < FL[-1]-.1]]; two(f'Window_Bars_{i}', line(z[:len(h)]+h*.24, .055, .05), 'frame')
         k = np.arange(-20, 20)+.5; two(f'Window_Posts_{i}', merge([m for x in k for m in [fin(x, a, b, .06, 0., .07, .015)] if m]), 'frame'); two(f'Slot_Edges_{i}', slot_edge(a, b), 'panel'); two(f'Slot_Joints_{i}', joints(a, b), 'dark'); two(f'Slot_Glass_{i}', slot_wall(a, b), 'slot_glass'); two(f'Slot_Frames_{i}', slot_trim(a, b), 'frame')
     two('Glass_Top', wall(435., GLASS_TOP), 'glass_top'); two('Glass_Top_Lining', wall(435., GLASS_TOP, -3.2, sub=1), 'lining'); two('Diagrid_Lower', diagrid(435., 507., -1.1, .62), 'white'); two('Diagrid_Crown', diagrid(507., 555., -1.5, .42, h=16.), 'white')
-    for z, n in PLANT: a, b = louvres(z, n); two(f'Louvres_{int(z)}', a, 'dark'); two(f'Louvre_Slats_{int(z)}', b, 'slat')
-    a, b, c = terraces(); two('Terrace_Fronts', a, 'panel'); two('Terrace_Recess', b, 'dark'); two('Terrace_Plants', c, 'plant')
+    for z, n in PLANT: a, b = louvres(z, n); two(f'Louvres_{int(z)}', a, 'louvre'); two(f'Louvre_Slats_{int(z)}', b, 'slat')
+    a, b, c = terraces(); two('Terrace_Fronts', a, 'panel'); two('Terrace_Recess', b, 'slat'); two('Terrace_Plants', c, 'plant')
     for n, z0, z1, f in (('A', 473., 486., True), ('B', 462.5, 475.5, False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
     two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .36, .10, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
     two('Crown_Light', line([507.6], .22, .16, 2, off=.05), 'light')
