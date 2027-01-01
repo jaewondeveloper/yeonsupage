@@ -91,7 +91,7 @@ def terraces():
     return merge(W_), merge(D_), merge(P_)
 def deck(z0, z1, flip=False):
     """glazed observation bay that swells out of a slot, with its glass floor"""
-    zm = (z0+z1)/2; s, q = float(S(zm))-.15, float(T(zm))-DEEP; dq = (float(T(z0))-float(T(z1)))/(z1-z0); th = np.linspace(0, np.pi, 9); O = lambda z, e=0.: diag((s+e)*-np.cos(th), q+(5.4+e)*np.sin(th)**.8-(z-zm)*dq, z); H = np.linspace(z0+.5, z1-.7, 4); g, f = [], []
+    zm = (z0+z1)/2; s, q = float(S(zm))-.15, float(T(zm))-DEEP; dq = (float(T(z0))-float(T(z1)))/(z1-z0); th = np.linspace(0, np.pi, 9); O = lambda z, e=0.: diag((s+e)*-np.cos(th), q+(DEEP+1.45+e)*np.sin(th)**.8-(z-zm)*dq, z); H = np.linspace(z0+.5, z1-.7, 4); g, f = [], []
     for a, b in zip(H[:-1], H[1:]): A_, B_ = O(a), O(b); g.append(quads(A_[:-1], A_[1:], B_[1:], B_[:-1]))
     for h in H:
         c = O(h, .05); f.append(beam(c[:-1], c[1:], .22, .22))
@@ -175,7 +175,7 @@ def parts():
     two('Glass_Top', wall(435., GLASS_TOP), 'glass_top'); two('Glass_Top_Lining', wall(435., GLASS_TOP, -3.2, sub=1), 'lining'); two('Diagrid_Lower', diagrid(435., 507., -1.1, .62), 'white'); two('Diagrid_Crown', diagrid(507., 555., -1.5, .42, h=16.), 'white')
     for z, n in PLANT: a, b = louvres(z, n); two(f'Louvres_{int(z)}', a, 'louvre'); two(f'Louvre_Slats_{int(z)}', b, 'slat')
     a, b, c = terraces(); two('Terrace_Fronts', a, 'panel'); two('Terrace_Recess', b, 'slat'); two('Terrace_Plants', c, 'plant')
-    for n, z0, z1, f in (('A', 473., 486., True), ('B', 462.5, 475.5, False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
+    for n, z0, z1, f in (('A', 475.5, 488.5, True), ('B', 466.5, 479.5, False)): a, b, c = deck(z0, z1, f); add(f'Sky_Deck_{n}_Glass', a, 'glass_clear'); add(f'Sky_Deck_{n}_Frame', b, 'panel'); add(f'Sky_Deck_{n}_Floor', c, 'glass_clear')
     two('Crown_Fins', merge([m for k in FINK for m in [fin(k, GLASS_TOP, TOP-.6, .36, .10, .33, .09)] if m]), 'white'); two('Crown_Edges', slot_edge(GLASS_TOP, TOP+1.2), 'panel'); two('Crown_Joints', joints(GLASS_TOP, TOP+1), 'dark'); a, b = crown(); two('Crown_Steel', a, 'white'); two('Crown_Walkways', b, 'steel'); a, b = bridge(); add('Sky_Bridge_Rails', a, 'white'); add('Sky_Bridge_Deck', b, 'steel'); a, b = roof(); add('Roof_Screen', a, 'white'); add('Roof', b, 'steel')
     two('Crown_Light', line([507.6], .22, .16, 2, off=.05), 'light')
     for i, (z0, z1) in enumerate(ZONES+[(GLASS_TOP, 553.)], 1):
