@@ -107,7 +107,7 @@ def diagrid(z0, z1, off, w, sides=8, n=3, h=12.):
             for s in (1, -1):
                 u0, u1 = (j, j+1) if (i+j) % 2 == 0 else (j+1, j)
                 if s < 0: continue
-                m = np.linspace(0, 1, 7); k = ((u0+(u1-u0)*m)/n-1)*(W.tip(a+(b-a)*m)-1.35/(BAY*A(a+(b-a)*m)/36.5)-.1); p, _ = W.at(k, a+(b-a)*m, off); L.append(beam(p[:-1], p[1:], w, sides=sides))
+                m = np.linspace(0, 1, 7); k = ((u0+(u1-u0)*m)/n-1)*(W.tip(a+(b-a)*m)-2.3/(BAY*A(a+(b-a)*m)/36.5)-.1); p, _ = W.at(k, a+(b-a)*m, off); L.append(beam(p[:-1], p[1:], w, sides=sides))
     return merge(L)
 RINGS = np.array([516., 522.5, 529., 535.5, 542., 548.5])
 def crown():
